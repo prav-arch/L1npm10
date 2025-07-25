@@ -197,3 +197,34 @@ class ClickHouseClient:
 
 # Global client instance
 clickhouse_client = ClickHouseClient()
+
+# Command line interface for storage queries
+if __name__ == "__main__":
+    import sys
+    import json
+    
+    if len(sys.argv) > 1:
+        try:
+            request_data = json.loads(sys.argv[1])
+            query = request_data.get('query', '')
+            params = request_data.get('params', [])
+            
+            # Execute query and return results
+            if query.strip().upper().startswith('SELECT'):
+                result = clickhouse_client.client.query(query, params)
+                output = [dict(zip(result.column_names, row)) for row in result.result_rows]
+            elif query.strip().upper().startswith('INSERT'):
+                clickhouse_client.client.command(query, params)
+                output = {"success": True}
+            elif query.strip().upper().startswith('ALTER'):
+                clickhouse_client.client.command(query, params)
+                output = {"success": True}
+            else:
+                clickhouse_client.client.command(query, params)
+                output = {"success": True}
+            
+            print(json.dumps(output))
+            
+        except Exception as e:
+            print(json.dumps({"error": str(e)}), file=sys.stderr)
+            sys.exit(1)

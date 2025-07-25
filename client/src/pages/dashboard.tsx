@@ -37,7 +37,8 @@ export default function Dashboard() {
     );
   }
 
-  const formatChangeValue = (value: number) => {
+  const formatChangeValue = (value: number | undefined) => {
+    if (value === undefined || value === null) return "+0.0%";
     const sign = value >= 0 ? "+" : "";
     return `${sign}${value.toFixed(1)}%`;
   };
@@ -92,33 +93,38 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="h-64 flex items-end space-x-2">
-            {trends?.map((trend, index) => {
-              const maxCount = Math.max(...(trends?.map(t => t.count) || [1]));
-              const height = maxCount > 0 ? (trend.count / maxCount) * 100 : 0;
-              const isToday = index === trends.length - 1;
-              
-              return (
-                <div
-                  key={trend.date}
-                  className={`flex-1 rounded-t transition-all hover:opacity-80 ${
-                    isToday 
-                      ? 'bg-primary-blue' 
-                      : 'bg-slate-300'
-                  }`}
-                  style={{ 
-                    height: `${height}%`,
-                    backgroundColor: isToday ? 'hsl(var(--primary-blue))' : undefined,
-                    minHeight: '4px'
-                  }}
-                  title={`${trend.date}: ${trend.count} anomalies`}
-                />
-              );
-            })}
+            {trends && trends.length > 0 ? (
+              trends.map((trend, index) => {
+                const maxCount = Math.max(...trends.map(t => t.count || 0));
+                const height = maxCount > 0 ? ((trend.count || 0) / maxCount) * 100 : 5;
+                const isToday = index === trends.length - 1;
+                
+                return (
+                  <div
+                    key={trend.date || index}
+                    className={`flex-1 rounded-t transition-all hover:opacity-80 ${
+                      isToday 
+                        ? 'bg-blue-500' 
+                        : 'bg-slate-300'
+                    }`}
+                    style={{ 
+                      height: `${Math.max(height, 5)}%`,
+                      minHeight: '4px'
+                    }}
+                    title={`${trend.date || 'Unknown'}: ${trend.count || 0} anomalies`}
+                  />
+                );
+              })
+            ) : (
+              <div className="flex-1 flex items-center justify-center text-slate-500">
+                <p>No trend data available</p>
+              </div>
+            )}
           </div>
           <div className="flex justify-between text-xs text-slate-500 mt-2">
             {trends?.map((trend, index) => (
               <span key={trend.date}>
-                {new Date(trend.date).toLocaleDateString('en-US', { weekday: 'short' })}
+                {trend.date ? new Date(trend.date).toLocaleDateString('en-US', { weekday: 'short' }) : 'N/A'}
               </span>
             ))}
           </div>
@@ -137,15 +143,15 @@ export default function Dashboard() {
                   <div className="flex items-center space-x-3">
                     <div className={`w-3 h-3 ${color} rounded-full`}></div>
                     <span className="text-slate-700 capitalize">
-                      {item.type.replace('_', ' ')}
+                      {item.type ? item.type.replace('_', ' ') : 'Unknown'}
                     </span>
                   </div>
                   <div className="text-right">
                     <div className="text-sm font-semibold text-slate-900">
-                      {item.percentage}%
+                      {item.percentage || 0}%
                     </div>
                     <div className="text-xs text-slate-500">
-                      {item.count} events
+                      {item.count || 0} events
                     </div>
                   </div>
                 </div>
