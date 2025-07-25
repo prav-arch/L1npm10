@@ -2,12 +2,6 @@ import { Link, useLocation } from "wouter";
 import { 
   BarChart3, 
   AlertTriangle, 
-  FolderOpen, 
-  FileText, 
-  Smartphone, 
-  Bot, 
-  Settings, 
-  User,
   Wifi
 } from "lucide-react";
 
@@ -21,18 +15,6 @@ export default function Sidebar({ setCurrentPage }: SidebarProps) {
   const navigationItems = [
     { path: "/dashboard", icon: BarChart3, label: "Dashboard" },
     { path: "/anomalies", icon: AlertTriangle, label: "Anomalies" },
-    { path: "/file-manager", icon: FolderOpen, label: "File Manager" },
-  ];
-
-  const analysisItems = [
-    { path: "#", icon: FileText, label: "PCAP Analysis" },
-    { path: "#", icon: Smartphone, label: "UE Events" },
-    { path: "#", icon: Bot, label: "TSLAM Model" },
-  ];
-
-  const settingsItems = [
-    { path: "#", icon: Settings, label: "Configuration" },
-    { path: "#", icon: User, label: "Profile" },
   ];
 
   const handleNavClick = (label: string) => {
@@ -68,44 +50,6 @@ export default function Sidebar({ setCurrentPage }: SidebarProps) {
               </Link>
             );
           })}
-        </div>
-
-        {/* Analysis Section */}
-        <div className="mt-8">
-          <h3 className="px-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Analysis
-          </h3>
-          <div className="mt-2 space-y-1">
-            {analysisItems.map((item) => (
-              <a
-                key={item.label}
-                href={item.path}
-                className="nav-item"
-              >
-                <item.icon className="w-5 h-5" />
-                <span>{item.label}</span>
-              </a>
-            ))}
-          </div>
-        </div>
-
-        {/* Settings Section */}
-        <div className="mt-8">
-          <h3 className="px-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Settings
-          </h3>
-          <div className="mt-2 space-y-1">
-            {settingsItems.map((item) => (
-              <a
-                key={item.label}
-                href={item.path}
-                className="nav-item"
-              >
-                <item.icon className="w-5 h-5" />
-                <span>{item.label}</span>
-              </a>
-            ))}
-          </div>
         </div>
       </nav>
     </div>

@@ -5,7 +5,6 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Dashboard from "@/pages/dashboard";
 import Anomalies from "@/pages/anomalies";
-import FileManager from "@/pages/file-manager";
 import Sidebar from "@/components/sidebar";
 import Header from "@/components/header";
 import { useState } from "react";
@@ -16,7 +15,6 @@ function Router() {
       <Route path="/" component={Dashboard} />
       <Route path="/dashboard" component={Dashboard} />
       <Route path="/anomalies" component={Anomalies} />
-      <Route path="/file-manager" component={FileManager} />
       <Route component={Dashboard} />
     </Switch>
   );
