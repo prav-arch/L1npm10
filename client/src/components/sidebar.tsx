@@ -29,7 +29,7 @@ export default function Sidebar({ setCurrentPage }: SidebarProps) {
           <div className="w-8 h-8 bg-primary-blue rounded-lg flex items-center justify-center">
             <Wifi className="text-white h-4 w-4" />
           </div>
-          <span className="text-xl font-bold text-slate-800">NetAnom</span>
+          <span className="text-xl font-bold text-slate-800">L1 Troubleshooting</span>
         </div>
       </div>
 
