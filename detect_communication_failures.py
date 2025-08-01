@@ -368,25 +368,35 @@ Start your fronthaul analysis now: [/INST]</s>"""
         print("\n🤖 STREAMING AI ANALYSIS FOR FRONTHAUL FAILURES:")
         print("=" * 70)
         
-        # Check if AI model is available
+        # Check if AI model components are available
         import os
         llama_path = "/tmp/llama.cpp/build/bin/llama-cli"
+        model_exists = os.path.exists(self.model_path)
+        binary_exists = os.path.exists(llama_path)
         
-        if not os.path.exists(llama_path):
+        if not binary_exists or not model_exists:
             print("⚠️  AI model not available - providing manual fronthaul analysis")
+            if not binary_exists:
+                print(f"   Missing: llama.cpp binary at {llama_path}")
+            if not model_exists:
+                print(f"   Missing: Mistral model at {self.model_path}")
             self.provide_manual_fronthaul_analysis(analysis_data)
         else:
-            # Run AI analysis if available
+            # Run AI analysis if both components available
             prompt = self.create_failure_analysis_prompt(analysis_data, pcap_file)
             
             try:
+                # Use shorter prompt to avoid "Argument list too long" error
+                if len(prompt) > 8000:  # Limit prompt size
+                    prompt = prompt[:8000] + "\n\nProvide fronthaul analysis for these critical issues."
+                
                 cmd = [
                     llama_path,
                     "--model", self.model_path,
                     "--prompt", prompt,
-                    "--n-predict", "1000",
+                    "--n-predict", "500",  # Reduced prediction length
                     "--temp", "0.1",
-                    "--ctx-size", "4096",
+                    "--ctx-size", "2048",  # Reduced context size
                     "--stream",
                     "--no-display-prompt"
                 ]
@@ -399,15 +409,22 @@ Start your fronthaul analysis now: [/INST]</s>"""
                     bufsize=1
                 )
                 
-                for line in iter(process.stdout.readline, ''):
-                    if line.strip():
-                        print(f"📡 {line.strip()}")
+                stdout, stderr = process.communicate()
                 
-                process.wait()
+                if process.returncode == 0 and stdout:
+                    for line in stdout.split('\n'):
+                        if line.strip():
+                            print(f"📡 {line.strip()}")
+                else:
+                    print(f"⚠️ AI analysis failed (code: {process.returncode})")
+                    if stderr:
+                        print(f"   Error: {stderr[:200]}")
+                    print("Providing manual analysis instead:")
+                    self.provide_manual_fronthaul_analysis(analysis_data)
                 
             except Exception as e:
                 print(f"⚠️ AI analysis error: {e}")
-                print("Falling back to manual analysis:")
+                print("Providing manual analysis:")
                 self.provide_manual_fronthaul_analysis(analysis_data)
     
     def provide_manual_fronthaul_analysis(self, analysis_data):

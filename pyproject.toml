@@ -6,5 +6,4 @@ requires-python = ">=3.11"
 dependencies = [
     "clickhouse-connect>=0.8.18",
     "scapy>=2.6.1",
-    "scapy-python3>=0.26",
 ]
