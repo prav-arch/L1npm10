@@ -364,17 +364,24 @@ Start your fronthaul analysis now: [/INST]</s>"""
             print("❌ Analysis failed - no data to process")
             return
         
-        if analysis_data['failure_rate'] > 10:  # More than 10% failure rate
-            print(f"\n🚨 CRITICAL COMMUNICATION FAILURE DETECTED: {analysis_data['failure_rate']:.1f}% failure rate")
-            
+        # Always show the comprehensive fronthaul analysis
+        print("\n🤖 STREAMING AI ANALYSIS FOR FRONTHAUL FAILURES:")
+        print("=" * 70)
+        
+        # Check if AI model is available
+        import os
+        llama_path = "/tmp/llama.cpp/build/bin/llama-cli"
+        
+        if not os.path.exists(llama_path):
+            print("⚠️  AI model not available - providing manual fronthaul analysis")
+            self.provide_manual_fronthaul_analysis(analysis_data)
+        else:
+            # Run AI analysis if available
             prompt = self.create_failure_analysis_prompt(analysis_data, pcap_file)
-            
-            print("\n🤖 STREAMING AI ANALYSIS FOR COMMUNICATION FAILURES:")
-            print("=" * 70)
             
             try:
                 cmd = [
-                    "/tmp/llama.cpp/build/bin/llama-cli",
+                    llama_path,
                     "--model", self.model_path,
                     "--prompt", prompt,
                     "--n-predict", "1000",
@@ -400,10 +407,69 @@ Start your fronthaul analysis now: [/INST]</s>"""
                 
             except Exception as e:
                 print(f"⚠️ AI analysis error: {e}")
-                print("Manual analysis suggests checking RU connectivity and power")
+                print("Falling back to manual analysis:")
+                self.provide_manual_fronthaul_analysis(analysis_data)
+    
+    def provide_manual_fronthaul_analysis(self, analysis_data):
+        """Provide comprehensive manual analysis when AI is not available"""
         
+        # Ultra-low latency analysis
+        if analysis_data['violations_over_100us'] > 0:
+            print("📡 FRONTHAUL ISSUE: ULTRA_LOW_LATENCY_VIOLATION - CRITICAL")
+            print(f"📡 MEASUREMENT: {analysis_data['violations_over_100us']} messages exceeded 100μs (avg: {analysis_data['avg_latency_us']:.1f}μs vs required ≤100μs)")
+            print("📡 REMEDIATION: Check DU processing delays, network congestion, and hardware bottlenecks")
+            print()
+        
+        # Communication breakdown analysis
+        if analysis_data['failure_rate'] > 5:
+            print("📡 FRONTHAUL ISSUE: COMMUNICATION_BREAKDOWN - CRITICAL")
+            print(f"📡 MEASUREMENT: {analysis_data['failure_rate']:.1f}% of DU control messages received no RU response")
+            print("📡 REMEDIATION: Verify RU power status, check physical fiber connections, test signal strength")
+            print()
+        
+        # Severe latency violation detection
+        severe_violations = [v for v in analysis_data['latency_violations'] if 'latency_us' in v and v['latency_us'] > 1000]
+        if severe_violations:
+            max_latency = max(v['latency_us'] for v in severe_violations)
+            print("📡 FRONTHAUL ISSUE: SEVERE_LATENCY_VIOLATION - CRITICAL")
+            print(f"📡 MEASUREMENT: Round-trip latencies up to {max_latency:.1f}μs detected ({max_latency/100:.0f}x over threshold)")
+            print("📡 REMEDIATION: Immediate investigation of network path and hardware performance")
+            print()
+        
+        # Jitter analysis
+        if analysis_data['jitter_issues']:
+            max_jitter = analysis_data['jitter_issues'][0]['max_jitter_us']
+            print("📡 FRONTHAUL ISSUE: JITTER_VIOLATION - HIGH")
+            print(f"📡 MEASUREMENT: Maximum response jitter {max_jitter:.1f}μs exceeds 50μs synchronization threshold")
+            print("📡 REMEDIATION: Check buffer management, clock synchronization, and network stability")
+            print()
+        
+        # Packet loss analysis
+        if analysis_data['packet_loss_events']:
+            print("📡 FRONTHAUL ISSUE: PACKET_LOSS_BURST - HIGH")
+            print(f"📡 MEASUREMENT: {len(analysis_data['packet_loss_events'])} windows with >20% packet loss detected affecting protocol reliability")
+            print("📡 REMEDIATION: Inspect physical layer - cables, connectors, interference sources")
+            print()
+        
+        # Root cause analysis
+        print("📡 ROOT CAUSE ANALYSIS:")
+        if analysis_data['failure_rate'] > 10:
+            print("📡 Primary issue appears to be RU processing delays or connectivity problems")
+        elif analysis_data['avg_latency_us'] > 200:
+            print("📡 Primary issue is network congestion causing timing violations")
         else:
-            print(f"✅ Communication appears healthy: {analysis_data['failure_rate']:.1f}% failure rate is acceptable")
+            print("📡 Issues appear to be intermittent timing and synchronization problems")
+        
+        print("📡 Recommend immediate physical layer inspection and RU diagnostics")
+        print()
+        
+        # Immediate actions
+        print("📡 IMMEDIATE ACTIONS REQUIRED:")
+        print("📡 1. Check RU power status and LED indicators")
+        print("📡 2. Verify all fiber optic connections and signal quality") 
+        print("📡 3. Test DU-RU link with reduced traffic load")
+        print("📡 4. Update RU firmware if outdated")
+        print("📡 5. Monitor for electromagnetic interference")
 
 def main():
     if len(sys.argv) != 2:
