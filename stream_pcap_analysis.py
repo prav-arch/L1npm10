@@ -302,7 +302,7 @@ class UnifiedFronthaulAnalyzer:
         packet_details = []
         du_ru_packets = []
         
-        for i, packet in enumerate(packets[:500]):  # Limit to first 500 packets for LLM
+        for i, packet in enumerate(packets[:100]):  # Limit to first 100 packets for LLM to reduce tokens
             if not Ether in packet:
                 continue
                 
@@ -354,54 +354,37 @@ class UnifiedFronthaulAnalyzer:
         }
     
     def create_llm_pcap_analysis_prompt(self, packet_data, pcap_file):
-        """Create prompt for LLM to directly analyze PCAP data"""
+        """Create concise prompt for LLM to analyze PCAP data within token limits"""
         
-        # Create a detailed packet summary for the LLM
-        packet_summary = []
-        for i, pkt in enumerate(packet_data['du_ru_packets'][:50]):  # Show first 50 packets
-            summary = f"Packet {pkt['packet_id']}: {pkt['direction']} at {pkt['timestamp']:.6f}s, "
-            summary += f"Size: {pkt['size']} bytes"
-            if 'src_port' in pkt:
-                summary += f", UDP {pkt['src_port']}->{pkt['dst_port']}"
-            if 'payload_sample' in pkt:
-                summary += f", Payload: {pkt['payload_sample']}"
-            packet_summary.append(summary)
+        # Create a concise packet summary for the LLM (limit to 20 packets to reduce tokens)
+        du_packets = []
+        ru_packets = []
         
-        prompt = f"""You are a 5G network expert analyzing PCAP packet capture data for fronthaul communication issues between DU and RU equipment.
+        for pkt in packet_data['du_ru_packets'][:20]:  # Analyze first 20 packets only
+            if pkt['direction'] == 'DU_TO_RU':
+                du_packets.append(f"DU#{pkt['packet_id']}@{pkt['timestamp']:.3f}s")
+            else:
+                ru_packets.append(f"RU#{pkt['packet_id']}@{pkt['timestamp']:.3f}s")
+        
+        prompt = f"""5G fronthaul PCAP analysis for DU-RU communication failures.
 
-PCAP FILE: {pcap_file}
-TOTAL PACKETS: {packet_data['total_packets']}
-DU-RU PACKETS ANALYZED: {len(packet_data['du_ru_packets'])}
-DU MAC ADDRESS: {packet_data['du_mac']}
-RU MAC ADDRESS: {packet_data['ru_mac']}
+File: {pcap_file}
+Total packets: {packet_data['total_packets']}
+DU MAC: {packet_data['du_mac']}
+RU MAC: {packet_data['ru_mac']}
 
-PACKET DETAILS FOR ANALYSIS:
-{chr(10).join(packet_summary)}
+DU packets: {' '.join(du_packets[:10])}
+RU packets: {' '.join(ru_packets[:10])}
 
-ANALYSIS REQUIREMENTS:
-1. Examine the packet timing patterns between DU and RU
-2. Identify communication failures where DU sends but RU doesn't respond
-3. Calculate latency violations (>100μs for 5G fronthaul)
-4. Detect jitter and synchronization issues
-5. Find packet loss patterns
-6. Determine root causes of communication breakdowns
+ANALYZE FOR:
+1. DU sends but RU doesn't respond (communication failures)
+2. Response latency >100μs (timing violations)
+3. Jitter >50μs (synchronization issues)
+4. Root causes and fixes
 
-CRITICAL FOCUS: Look for cases where DU (00:11:22:33:44:67) sends messages but RU (6c:ad:ad:00:03:2a) fails to respond or responds too late.
+Requirements: ≤100μs latency, <50μs jitter, <1% loss
 
-5G FRONTHAUL REQUIREMENTS:
-- Ultra-low latency: ≤100μs
-- Jitter tolerance: <50μs
-- Packet loss: <1%
-- Synchronization accuracy: Critical
-
-Please analyze these packets and provide:
-1. Communication failure detection with specific packet IDs
-2. Timing violation analysis with measurements
-3. Root cause identification
-4. Specific troubleshooting recommendations
-5. Priority ranking of issues found
-
-Focus on actual packet-level evidence from the data provided above."""
+Provide specific findings with packet IDs and troubleshooting steps."""
 
         return prompt
     
