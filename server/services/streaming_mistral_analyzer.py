@@ -106,9 +106,9 @@ class StreamingMistralAnalyzer:
     
     def is_du_ru_communication(self, src_mac, dst_mac):
         """Identify DU-RU communication based on MAC patterns"""
-        # Common DU-RU MAC patterns (adjust based on your network)
-        du_patterns = ['00:1b:21', '00:0c:29', '52:54:00']  # Example DU OUIs
-        ru_patterns = ['00:50:c2', '00:15:5d', '08:00:27']  # Example RU OUIs
+        # Actual DU and RU equipment MAC addresses for this network
+        du_patterns = ['00:11:22']  # DU MAC: 00:11:22:33:44:67
+        ru_patterns = ['6c:ad:ad']  # RU MAC: 6c:ad:ad:00:03:2a
         
         src_oui = src_mac[:8].lower()
         dst_oui = dst_mac[:8].lower()

@@ -93,9 +93,9 @@ class StreamingFronthaulAnalyzer:
     
     def is_fronthaul_traffic(self, src_mac, dst_mac):
         """Identify DU-RU fronthaul traffic patterns"""
-        # Common patterns for DU-RU equipment (adjust for your network)
-        du_ouis = ['00:1b:21', '00:0c:29', '52:54:00']  # Example DU vendors
-        ru_ouis = ['00:50:c2', '00:15:5d', '08:00:27']  # Example RU vendors
+        # Actual DU and RU equipment MAC addresses for this network
+        du_ouis = ['00:11:22']  # DU MAC: 00:11:22:33:44:67
+        ru_ouis = ['6c:ad:ad']  # RU MAC: 6c:ad:ad:00:03:2a
         
         src_oui = src_mac[:8].lower()
         dst_oui = dst_mac[:8].lower()
