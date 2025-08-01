@@ -6,6 +6,22 @@ import json
 from scapy.all import rdpcap, Ether, IP, UDP
 from datetime import datetime
 import argparse
+from decimal import Decimal
+
+def serialize_for_json(obj):
+    """Convert objects to JSON serializable format"""
+    if isinstance(obj, (Decimal, float)):
+        return float(obj)
+    elif hasattr(obj, '__float__'):
+        return float(obj)
+    elif isinstance(obj, dict):
+        return {k: serialize_for_json(v) for k, v in obj.items()}
+    elif isinstance(obj, (list, tuple)):
+        return [serialize_for_json(item) for item in obj]
+    elif hasattr(obj, 'isoformat'):
+        return obj.isoformat()
+    else:
+        return obj
 
 class StreamingFronthaulAnalyzer:
     def __init__(self, model_path="/tmp/llm_models/mistral-7b-instruct-v0.2.Q4_K_M.gguf"):
@@ -21,7 +37,7 @@ class StreamingFronthaulAnalyzer:
         prev_time = None
         
         for i, packet in enumerate(packets):
-            current_time = packet.time if hasattr(packet, 'time') else 0
+            current_time = float(packet.time) if hasattr(packet, 'time') else 0.0
             
             # Check for DU-RU communication patterns
             if Ether in packet:
@@ -61,7 +77,7 @@ class StreamingFronthaulAnalyzer:
                 if latency > 0.0001:  # > 100 microseconds
                     timing_issues.append({
                         'packet_id': i,
-                        'latency_us': latency * 1000000,
+                        'latency_us': float(latency * 1000000),
                         'timestamp': current_time,
                         'severity': 'CRITICAL' if latency > 0.001 else 'HIGH'
                     })
@@ -108,13 +124,13 @@ eCPRI Flows: {len(analysis_data['ecpri_flows'])}
 Timing Violations: {len(analysis_data['timing_violations'])}
 
 CRITICAL TIMING VIOLATIONS (>100μs):
-{json.dumps(analysis_data['timing_violations'][:10], indent=2)}
+{json.dumps(serialize_for_json(analysis_data['timing_violations'][:10]), indent=2)}
 
 FRONTHAUL COMMUNICATION PATTERNS:
-{json.dumps(analysis_data['du_ru_communications'][:5], indent=2)}
+{json.dumps(serialize_for_json(analysis_data['du_ru_communications'][:5]), indent=2)}
 
 eCPRI TRAFFIC ANALYSIS:
-{json.dumps(analysis_data['ecpri_flows'][:5], indent=2)}
+{json.dumps(serialize_for_json(analysis_data['ecpri_flows'][:5]), indent=2)}
 
 STREAM YOUR ANALYSIS focusing on:
 
