@@ -1,20 +1,21 @@
-# How to Run the DU→RU Fronthaul Analysis Program
+# How to Run the DU->RU Fronthaul Analysis Program
 
 ## Quick Start Commands
 
-### 1. Enhanced Communication Failure Analysis
-```bash
-python detect_communication_failures.py YOUR_PCAP_FILE.pcap
-```
-
-### 2. Streaming Analysis with AI Recommendations  
+### 1. Unified Communication Failure Analysis (Recommended)
 ```bash
 python stream_pcap_analysis.py YOUR_PCAP_FILE.pcap
 ```
+**FIXED: "Argument list too long" error resolved using temporary files**
 
-### 3. Setup Verification
+### 2. Setup Verification
 ```bash
 python test_streaming_mistral.py
+```
+
+### 3. View Sample Output
+```bash
+python sample_analysis_output.py
 ```
 
 ## Detailed Instructions

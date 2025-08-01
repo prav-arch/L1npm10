@@ -7,26 +7,26 @@ Shows realistic examples of what users will see when running the analysis
 def show_sample_output():
     """Display realistic sample output from fronthaul analysis"""
     
-    print("SAMPLE OUTPUT: Enhanced DU→RU Fronthaul Analysis")
+    print("SAMPLE OUTPUT: Unified DU->RU Fronthaul Analysis")
     print("=" * 80)
     print()
     
-    print("$ python detect_communication_failures.py fronthaul_capture.pcap")
+    print("$ python stream_pcap_analysis.py fronthaul_capture.pcap")
     print()
     
     # Sample analysis output
-    sample_output = """🔍 ANALYZING FRONTHAUL COMMUNICATION FAILURES: fronthaul_capture.pcap
+    sample_output = """ANALYZING FRONTHAUL COMMUNICATION FAILURES
 ======================================================================
-📊 Total packets loaded: 18,947
-🔄 Processing packets for fronthaul analysis...
-📤 DU→RU messages found: 1,534
-📥 RU→DU responses found: 1,401
+Total packets loaded: 18,947
+Processing packets for fronthaul analysis...
+DU->RU messages found: 1,534
+RU->DU responses found: 1,401
 
-🔄 Analyzing fronthaul timing requirements...
+Analyzing fronthaul timing requirements...
 
-📈 FRONTHAUL ANALYSIS RESULTS:
+FRONTHAUL ANALYSIS RESULTS:
 --------------------------------------------------
-Total DU→RU messages: 1,534
+Total DU->RU messages: 1,534
 Messages with RU response: 1,401
 Communication failure rate: 8.7%
 Average round-trip latency: 142.3μs
@@ -34,43 +34,43 @@ Ultra-low latency violations (>100μs): 287
 Jitter issues detected: 4
 Packet loss events: 3
 
-🚨 CRITICAL: 133 DU MESSAGES WITHOUT RU RESPONSE
-⚠️  WARNING: 287 LATENCY VIOLATIONS (>100μs)
-⚠️  WARNING: JITTER DETECTED - 234.7μs maximum
+CRITICAL: 133 DU MESSAGES WITHOUT RU RESPONSE
+WARNING: 287 LATENCY VIOLATIONS (>100μs)
+WARNING: JITTER DETECTED - 234.7μs maximum
 
-🤖 STREAMING AI ANALYSIS FOR FRONTHAUL FAILURES:
+STREAMING AI ANALYSIS FOR FRONTHAUL FAILURES:
 ======================================================================
-📡 FRONTHAUL ISSUE: ULTRA_LOW_LATENCY_VIOLATION - CRITICAL
-📡 MEASUREMENT: 287 messages exceeded 100μs (avg: 142.3μs vs required ≤100μs)
-📡 REMEDIATION: Check DU processing delays, network congestion, and hardware bottlenecks
+FRONTHAUL ISSUE: ULTRA_LOW_LATENCY_VIOLATION - CRITICAL
+MEASUREMENT: 287 messages exceeded 100μs (avg: 142.3μs vs required ≤100μs)
+REMEDIATION: Check DU processing delays, network congestion, and hardware bottlenecks
 
-📡 FRONTHAUL ISSUE: COMMUNICATION_BREAKDOWN - CRITICAL
-📡 MEASUREMENT: 8.7% of DU control messages received no RU response
-📡 REMEDIATION: Verify RU power status, check physical fiber connections, test signal strength
+FRONTHAUL ISSUE: COMMUNICATION_BREAKDOWN - CRITICAL
+MEASUREMENT: 8.7% of DU control messages received no RU response
+REMEDIATION: Verify RU power status, check physical fiber connections, test signal strength
 
-📡 FRONTHAUL ISSUE: SEVERE_LATENCY_VIOLATION - CRITICAL
-📡 MEASUREMENT: Round-trip latencies up to 1,847.2μs detected (18x over threshold)
-📡 REMEDIATION: Immediate investigation of network path and hardware performance
+FRONTHAUL ISSUE: SEVERE_LATENCY_VIOLATION - CRITICAL
+MEASUREMENT: Round-trip latencies up to 1,847.2μs detected (18x over threshold)
+REMEDIATION: Immediate investigation of network path and hardware performance
 
-📡 FRONTHAUL ISSUE: JITTER_VIOLATION - HIGH
-📡 MEASUREMENT: Maximum response jitter 234.7μs exceeds 50μs synchronization threshold
-📡 REMEDIATION: Check buffer management, clock synchronization, and network stability
+FRONTHAUL ISSUE: JITTER_VIOLATION - HIGH
+MEASUREMENT: Maximum response jitter 234.7μs exceeds 50μs synchronization threshold
+REMEDIATION: Check buffer management, clock synchronization, and network stability
 
-📡 FRONTHAUL ISSUE: PACKET_LOSS_BURST - HIGH
-📡 MEASUREMENT: 3 windows with >20% packet loss detected affecting protocol reliability
-📡 REMEDIATION: Inspect physical layer - cables, connectors, interference sources
+FRONTHAUL ISSUE: PACKET_LOSS_BURST - HIGH
+MEASUREMENT: 3 windows with >20% packet loss detected affecting protocol reliability
+REMEDIATION: Inspect physical layer - cables, connectors, interference sources
 
-📡 ROOT CAUSE ANALYSIS:
-📡 Primary issue appears to be RU processing delays or connectivity problems
-📡 Secondary issue is network congestion causing timing violations
-📡 Recommend immediate physical layer inspection and RU diagnostics
+ROOT CAUSE ANALYSIS:
+Primary issue appears to be RU processing delays or connectivity problems
+Secondary issue is network congestion causing timing violations
+Recommend immediate physical layer inspection and RU diagnostics
 
-📡 IMMEDIATE ACTIONS REQUIRED:
-📡 1. Check RU power status and LED indicators
-📡 2. Verify all fiber optic connections and signal quality
-📡 3. Test DU-RU link with reduced traffic load
-📡 4. Update RU firmware if outdated
-📡 5. Monitor for electromagnetic interference"""
+IMMEDIATE ACTIONS REQUIRED:
+1. Check RU power status and LED indicators
+2. Verify all fiber optic connections and signal quality
+3. Test DU-RU link with reduced traffic load
+4. Update RU firmware if outdated
+5. Monitor for electromagnetic interference"""
 
     print(sample_output)
     print()

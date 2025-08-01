@@ -1,8 +1,15 @@
 #!/usr/bin/env python3
+"""
+Unified DU-RU Fronthaul Communication Analysis
+Detects communication failures, timing violations, and provides AI recommendations
+Fixed "Argument list too long" error by using temporary files for AI analysis
+"""
 
 import sys
 import subprocess
 import json
+import tempfile
+import os
 from scapy.all import rdpcap, Ether, IP, UDP
 from datetime import datetime
 import argparse
@@ -23,299 +30,416 @@ def serialize_for_json(obj):
     else:
         return obj
 
-class StreamingFronthaulAnalyzer:
+class UnifiedFronthaulAnalyzer:
     def __init__(self, model_path="/tmp/llm_models/mistral-7b-instruct-v0.2.Q4_K_M.gguf"):
         self.model_path = model_path
+        self.DU_MAC = "00:11:22:33:44:67"
+        self.RU_MAC = "6c:ad:ad:00:03:2a"
         self.detected_anomalies = []
-    
-    def analyze_fronthaul_timing(self, packets):
-        """Analyze DU-RU fronthaul timing requirements"""
-        timing_issues = []
-        ecpri_flows = []
-        du_ru_comms = []
-        du_to_ru_issues = []  # Specific DU→RU issues
+        self.llama_binary = "/tmp/llama.cpp/build/bin/llama-cli"
         
-        prev_time = None
-        prev_du_to_ru_time = None  # Track DU→RU specific timing
+    def get_communication_direction(self, src_mac, dst_mac):
+        """Determine communication direction between DU and RU"""
+        src_lower = src_mac.lower()
+        dst_lower = dst_mac.lower()
+        
+        if src_lower == self.DU_MAC.lower() and dst_lower == self.RU_MAC.lower():
+            return 'DU_TO_RU'
+        elif src_lower == self.RU_MAC.lower() and dst_lower == self.DU_MAC.lower():
+            return 'RU_TO_DU'
+        return None
+    
+    def analyze_communication_failures(self, packets):
+        """Main analysis function for DU-RU communication failures"""
+        print("ANALYZING FRONTHAUL COMMUNICATION FAILURES")
+        print("=" * 70)
+        
+        # Track DU messages and RU responses separately
+        du_messages = []
+        ru_responses = []
+        communication_failures = []
+        latency_violations = []
+        jitter_issues = []
+        packet_loss_events = []
+        
+        print("Processing packets for fronthaul analysis...")
         
         for i, packet in enumerate(packets):
-            current_time = float(packet.time) if hasattr(packet, 'time') else 0.0
+            if not Ether in packet:
+                continue
+                
+            src_mac = packet[Ether].src.lower()
+            dst_mac = packet[Ether].dst.lower()
+            timestamp = float(packet.time)
             
-            # Check for DU-RU communication patterns
-            if Ether in packet:
-                src_mac = packet[Ether].src
-                dst_mac = packet[Ether].dst
+            # Collect DU→RU messages
+            if src_mac == self.DU_MAC.lower() and dst_mac == self.RU_MAC.lower():
+                du_msg = {
+                    'packet_id': i,
+                    'timestamp': timestamp,
+                    'size': len(packet),
+                    'responded': False,
+                    'response_time': None,
+                    'latency_us': None
+                }
+                du_messages.append(du_msg)
                 
-                # Identify specific DU→RU communication direction
-                communication_type = self.get_communication_direction(src_mac, dst_mac)
+            # Collect RU→DU responses
+            elif src_mac == self.RU_MAC.lower() and dst_mac == self.DU_MAC.lower():
+                ru_resp = {
+                    'packet_id': i,
+                    'timestamp': timestamp,
+                    'size': len(packet)
+                }
+                ru_responses.append(ru_resp)
+        
+        print(f"DU→RU messages found: {len(du_messages)}")
+        print(f"RU→DU responses found: {len(ru_responses)}")
+        
+        # Analyze fronthaul requirements
+        response_window = 0.0001  # 100μs critical threshold for 5G fronthaul
+        extended_window = 0.001   # 1ms extended window
+        
+        print("Analyzing fronthaul timing requirements...")
+        
+        # Match DU messages with RU responses
+        for du_msg in du_messages:
+            du_time = du_msg['timestamp']
+            
+            # Find matching RU response within timing windows
+            for ru_resp in ru_responses:
+                ru_time = ru_resp['timestamp']
+                time_diff = ru_time - du_time
                 
-                if communication_type:
-                    comm_entry = {
-                        'packet_id': i,
-                        'timestamp': current_time,
-                        'src_mac': src_mac,
-                        'dst_mac': dst_mac,
-                        'size': len(packet),
-                        'direction': communication_type
-                    }
-                    du_ru_comms.append(comm_entry)
+                # Must be after DU message and within extended window
+                if 0 < time_diff <= extended_window:
+                    du_msg['responded'] = True
+                    du_msg['response_time'] = ru_time
+                    du_msg['latency_us'] = time_diff * 1000000  # Convert to microseconds
                     
-                    # Special handling for DU→RU communication
-                    if communication_type == 'DU_TO_RU':
-                        if prev_du_to_ru_time:
-                            du_to_ru_latency = current_time - prev_du_to_ru_time
-                            # Check DU→RU specific timing violations
-                            if du_to_ru_latency > 0.0001:  # > 100μs
-                                du_to_ru_issues.append({
-                                    'packet_id': i,
-                                    'latency_us': float(du_to_ru_latency * 1000000),
-                                    'timestamp': current_time,
-                                    'severity': 'CRITICAL' if du_to_ru_latency > 0.001 else 'HIGH',
-                                    'src_mac': src_mac,
-                                    'dst_mac': dst_mac,
-                                    'issue_type': 'DU_TO_RU_TIMING_VIOLATION'
-                                })
-                        prev_du_to_ru_time = current_time
-            
-            # Check for eCPRI traffic
-            if IP in packet and UDP in packet:
-                src_port = packet[UDP].sport
-                dst_port = packet[UDP].dport
-                
-                if self.is_ecpri_traffic(src_port, dst_port):
-                    ecpri_flows.append({
-                        'packet_id': i,
-                        'timestamp': current_time,
-                        'src_ip': packet[IP].src,
-                        'dst_ip': packet[IP].dst,
-                        'src_port': src_port,
-                        'dst_port': dst_port
-                    })
-            
-            # Timing analysis for fronthaul requirements
-            if prev_time and current_time:
-                latency = current_time - prev_time
-                
-                # 5G fronthaul timing requirement: < 100μs
-                if latency > 0.0001:  # > 100 microseconds
-                    timing_issues.append({
-                        'packet_id': i,
-                        'latency_us': float(latency * 1000000),
-                        'timestamp': current_time,
-                        'severity': 'CRITICAL' if latency > 0.001 else 'HIGH'
-                    })
-            
-            prev_time = current_time
+                    # Check for latency violations
+                    if time_diff > response_window:
+                        violation = {
+                            'du_packet_id': du_msg['packet_id'],
+                            'ru_packet_id': ru_resp['packet_id'],
+                            'latency_us': time_diff * 1000000,
+                            'timestamp': du_time,
+                            'severity': 'CRITICAL' if time_diff > 0.001 else 'HIGH'
+                        }
+                        latency_violations.append(violation)
+                    break
         
-        return {
-            'timing_violations': timing_issues,
-            'ecpri_flows': ecpri_flows,
-            'du_ru_communications': du_ru_comms,
-            'du_to_ru_issues': du_to_ru_issues,  # Specific DU→RU problems
-            'total_packets': len(packets)
+        # Identify communication failures (DU messages without RU response)
+        for du_msg in du_messages:
+            if not du_msg['responded']:
+                failure = {
+                    'packet_id': du_msg['packet_id'],
+                    'timestamp': du_msg['timestamp'],
+                    'issue_type': 'NO_RU_RESPONSE',
+                    'severity': 'CRITICAL',
+                    'description': f"DU message #{du_msg['packet_id']} - RU never responded (>1ms timeout)"
+                }
+                communication_failures.append(failure)
+        
+        # Calculate metrics
+        total_du_messages = len(du_messages)
+        responded_messages = sum(1 for msg in du_messages if msg['responded'])
+        failure_rate = ((total_du_messages - responded_messages) / total_du_messages * 100) if total_du_messages > 0 else 0
+        
+        # Calculate average latency for responded messages
+        latencies = [msg['latency_us'] for msg in du_messages if msg['latency_us'] is not None]
+        avg_latency = sum(latencies) / len(latencies) if latencies else 0
+        
+        # Analyze jitter (variation in latency)
+        if len(latencies) > 1:
+            jitter_values = []
+            for i in range(1, len(latencies)):
+                jitter = abs(latencies[i] - latencies[i-1])
+                if jitter > 50:  # >50μs jitter threshold
+                    jitter_issues.append({
+                        'packet_pair': [i-1, i],
+                        'jitter_us': jitter,
+                        'severity': 'HIGH' if jitter > 100 else 'MEDIUM'
+                    })
+        
+        # Detect packet loss patterns
+        time_windows = self.analyze_packet_loss_windows(packets, du_messages, ru_responses)
+        packet_loss_events = [window for window in time_windows if window['loss_rate'] > 0.2]  # >20% loss
+        
+        # Display results
+        print()
+        print("FRONTHAUL ANALYSIS RESULTS:")
+        print("-" * 50)
+        print(f"Total DU→RU messages: {total_du_messages}")
+        print(f"Messages with RU response: {responded_messages}")
+        print(f"Communication failure rate: {failure_rate:.1f}%")
+        print(f"Average round-trip latency: {avg_latency:.1f}μs")
+        print(f"Ultra-low latency violations (>100μs): {len(latency_violations)}")
+        print(f"Jitter issues detected: {len(jitter_issues)}")
+        print(f"Packet loss events: {len(packet_loss_events)}")
+        
+        if communication_failures:
+            print(f"CRITICAL: {len(communication_failures)} DU MESSAGES WITHOUT RU RESPONSE")
+        if latency_violations:
+            print(f"WARNING: {len(latency_violations)} LATENCY VIOLATIONS (>100μs)")
+        if jitter_issues:
+            max_jitter = max(issue['jitter_us'] for issue in jitter_issues)
+            print(f"WARNING: JITTER DETECTED - {max_jitter:.1f}μs maximum")
+        
+        # Prepare data for AI analysis
+        analysis_data = {
+            'total_du_messages': total_du_messages,
+            'responded_messages': responded_messages,
+            'communication_failures': communication_failures[:10],  # Limit for AI analysis
+            'failure_rate': float(failure_rate),
+            'avg_latency_us': float(avg_latency),
+            'latency_violations': len(latency_violations),
+            'jitter_issues': len(jitter_issues),
+            'packet_loss_events': len(packet_loss_events),
+            'equipment_info': {
+                'DU_MAC': self.DU_MAC,
+                'RU_MAC': self.RU_MAC
+            }
         }
+        
+        return analysis_data
     
-    def get_communication_direction(self, src_mac, dst_mac):
-        """Identify specific DU-RU communication direction"""
-        # Actual equipment MAC addresses
-        du_prefix = '00:11:22'  # DU MAC: 00:11:22:33:44:67
-        ru_prefix = '6c:ad:ad'  # RU MAC: 6c:ad:ad:00:03:2a
+    def analyze_packet_loss_windows(self, packets, du_messages, ru_responses, window_size=1.0):
+        """Analyze packet loss in time windows"""
+        if not packets:
+            return []
         
-        src_oui = src_mac[:8].lower()
-        dst_oui = dst_mac[:8].lower()
+        start_time = float(packets[0].time) if hasattr(packets[0], 'time') else 0
+        end_time = float(packets[-1].time) if hasattr(packets[-1], 'time') else start_time + 1
         
-        # Check for specific directional communication
-        if du_prefix in src_oui and ru_prefix in dst_oui:
-            return 'DU_TO_RU'  # DU sending to RU
-        elif ru_prefix in src_oui and du_prefix in dst_oui:
-            return 'RU_TO_DU'  # RU sending to DU
-        elif du_prefix in src_oui or du_prefix in dst_oui:
-            return 'DU_OTHER'  # DU communicating with other equipment
-        elif ru_prefix in src_oui or ru_prefix in dst_oui:
-            return 'RU_OTHER'  # RU communicating with other equipment
+        windows = []
+        current_time = start_time
         
-        return None  # Not DU-RU related traffic
+        while current_time < end_time:
+            window_end = current_time + window_size
+            
+            # Count messages and responses in this window
+            window_du_msgs = [msg for msg in du_messages if current_time <= msg['timestamp'] < window_end]
+            window_ru_resps = [resp for resp in ru_responses if current_time <= resp['timestamp'] < window_end]
+            
+            if window_du_msgs:
+                expected_responses = len(window_du_msgs)
+                actual_responses = len(window_ru_resps)
+                loss_rate = (expected_responses - actual_responses) / expected_responses
+                
+                windows.append({
+                    'start_time': current_time,
+                    'end_time': window_end,
+                    'expected_responses': expected_responses,
+                    'actual_responses': actual_responses,
+                    'loss_rate': loss_rate
+                })
+            
+            current_time = window_end
+        
+        return windows
     
-    def is_fronthaul_traffic(self, src_mac, dst_mac):
-        """Identify DU-RU fronthaul traffic patterns"""
-        return self.get_communication_direction(src_mac, dst_mac) is not None
-    
-    def is_ecpri_traffic(self, src_port, dst_port):
-        """Identify eCPRI traffic"""
-        ecpri_ports = [2152, 4789, 2123]  # Common eCPRI ports
-        custom_range = range(5000, 5100)  # Custom fronthaul port range
+    def run_ai_analysis_safe(self, analysis_data):
+        """Run AI analysis using temporary file to avoid 'Argument list too long' error"""
+        print()
+        print("STREAMING AI ANALYSIS FOR FRONTHAUL FAILURES:")
+        print("=" * 70)
         
-        return src_port in ecpri_ports or dst_port in ecpri_ports or \
-               src_port in custom_range or dst_port in custom_range
+        try:
+            # Create a prompt for the AI analysis
+            prompt = self.create_fronthaul_analysis_prompt(analysis_data)
+            
+            # Write prompt to temporary file to avoid command line length limits
+            with tempfile.NamedTemporaryFile(mode='w', suffix='.txt', delete=False) as temp_file:
+                temp_file.write(prompt)
+                temp_file_path = temp_file.name
+            
+            try:
+                # Run llama-cli with file input instead of command line arguments
+                cmd = [
+                    self.llama_binary,
+                    "-m", self.model_path,
+                    "-f", temp_file_path,  # Read from file instead of -p parameter
+                    "-n", "1024",
+                    "--temp", "0.1",
+                    "-c", "2048"
+                ]
+                
+                print("Analyzing fronthaul communication issues...")
+                result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+                
+                if result.returncode == 0:
+                    print("FRONTHAUL ISSUE ANALYSIS:")
+                    print("-" * 40)
+                    ai_response = result.stdout.strip()
+                    
+                    # Process and format the AI response
+                    self.format_ai_fronthaul_analysis(ai_response, analysis_data)
+                else:
+                    print(f"AI analysis error: {result.stderr}")
+                    self.provide_fallback_analysis(analysis_data)
+                    
+            finally:
+                # Clean up temporary file
+                if os.path.exists(temp_file_path):
+                    os.unlink(temp_file_path)
+                    
+        except subprocess.TimeoutExpired:
+            print("AI analysis timed out, providing fallback analysis...")
+            self.provide_fallback_analysis(analysis_data)
+        except Exception as e:
+            print(f"AI Analysis error: {e}")
+            self.provide_fallback_analysis(analysis_data)
     
-    def create_streaming_prompt(self, analysis_data, filename):
-        """Create focused prompt for DU-RU fronthaul analysis"""
-        
-        prompt = f"""<s>[INST] You are analyzing 5G fronthaul network traffic between DU (Distributed Unit) and RU (Radio Unit). Provide STREAMING analysis with immediate findings.
+    def create_fronthaul_analysis_prompt(self, data):
+        """Create a focused prompt for fronthaul analysis"""
+        prompt = f"""You are a 5G network expert analyzing fronthaul communication between DU and RU equipment.
 
-FRONTHAUL DATA ANALYSIS:
-File: {filename}
-Total Packets: {analysis_data['total_packets']}
-DU-RU Communications: {len(analysis_data['du_ru_communications'])}
-eCPRI Flows: {len(analysis_data['ecpri_flows'])}
-Timing Violations: {len(analysis_data['timing_violations'])}
+ANALYSIS DATA:
+- Total DU messages: {data['total_du_messages']}
+- Messages with RU response: {data['responded_messages']}
+- Communication failure rate: {data['failure_rate']:.1f}%
+- Average latency: {data['avg_latency_us']:.1f}μs
+- Latency violations: {data['latency_violations']}
+- Jitter issues: {data['jitter_issues']}
+- Packet loss events: {data['packet_loss_events']}
+- DU MAC: {data['equipment_info']['DU_MAC']}
+- RU MAC: {data['equipment_info']['RU_MAC']}
 
-COMMUNICATION FAILURE ANALYSIS:
-DU→RU Messages: {len([c for c in analysis_data['du_ru_communications'] if c.get('direction') == 'DU_TO_RU'])}
-Communication Failures: {len(analysis_data['du_to_ru_issues'])}
+REQUIREMENTS:
+- 5G fronthaul requires ≤100μs latency
+- Jitter should be <50μs
+- Packet loss should be <1%
 
-CRITICAL DU→RU COMMUNICATION FAILURES:
-{json.dumps(serialize_for_json(analysis_data['du_to_ru_issues'][:10]), indent=2)}
+CRITICAL ISSUE: DU is sending messages but RU is not responding in {data['failure_rate']:.1f}% of cases.
 
-ALL TIMING VIOLATIONS (>100μs):
-{json.dumps(serialize_for_json(analysis_data['timing_violations'][:10]), indent=2)}
-
-FRONTHAUL COMMUNICATION PATTERNS:
-{json.dumps(serialize_for_json(analysis_data['du_ru_communications'][:5]), indent=2)}
-
-eCPRI TRAFFIC ANALYSIS:
-{json.dumps(serialize_for_json(analysis_data['ecpri_flows'][:5]), indent=2)}
-
-STREAM YOUR ANALYSIS focusing on:
-
-1. ONE-WAY COMMUNICATION FAILURES:
-   - DU (00:11:22:33:44:67) sending messages but RU (6c:ad:ad:00:03:2a) NOT responding
-   - Missing RU acknowledgments after DU commands
-   - DU transmission patterns WITHOUT corresponding RU replies
-   - Orphaned DU messages with no RU response within expected timeframe
-
-2. COMMUNICATION BREAKDOWN DETECTION:
-   - Identify DU command sequences where RU fails to acknowledge
-   - Detect missing response patterns from RU after DU transmissions
-   - Find unidirectional traffic flows (DU→RU only, no return traffic)
-   - Highlight communication dead zones where DU sends but RU is silent
-
-3. COMMUNICATION FAILURE ANALYSIS:
-   - Analyze sequences where DU sends but RU never responds
-   - Calculate response rates: How many DU messages get RU replies?
-   - Identify silent periods where RU stops responding to DU
-   - Detect communication blackouts and recovery patterns
-
-4. ROOT CAUSE RECOMMENDATIONS:
-   - Explain why RU might not be receiving DU messages
-   - Suggest physical layer troubleshooting (cables, power, interference)
-   - Recommend protocol-level diagnostics
-   - Provide specific remediation steps for communication failures
-
-For each communication failure found, immediately output:
-🚨 DU→RU FAILURE: [TYPE] - [SEVERITY]
-📊 DETAILS: [DU sent X messages, RU responded to Y, Z% failure rate]
-🔧 ACTION: [Check physical connections, verify RU power, test signal strength]
-
-Focus on ONE-WAY communication failures where DU transmits but RU fails to receive or acknowledge.
-
-Start streaming your analysis now: [/INST]</s>"""
+Provide specific analysis for each issue type found and actionable remediation steps. Focus on the DU→RU communication breakdown."""
         
         return prompt
     
-    def stream_analysis(self, prompt):
-        """Stream Mistral analysis with real-time output"""
-        print("🔄 Starting streaming fronthaul analysis...")
-        print("=" * 60)
+    def format_ai_fronthaul_analysis(self, ai_response, data):
+        """Format and display AI analysis with fronthaul-specific formatting"""
+        lines = ai_response.split('\n')
         
-        try:
-            # Command for streaming llama.cpp inference
-            cmd = [
-                "/tmp/llama.cpp/build/bin/llama-cli",  # Using correct llama.cpp path
-                "--model", self.model_path,
-                "--prompt", prompt,
-                "--n-predict", "1500",
-                "--temp", "0.1",  # Lower temperature for more focused analysis
-                "--ctx-size", "4096",
-                "--stream",
-                "--no-display-prompt"
-            ]
-            
-            process = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                bufsize=1,
-                universal_newlines=True
-            )
-            
-            print("🤖 Mistral Analysis Stream:")
-            print("-" * 40)
-            
-            analysis_buffer = ""
-            
-            # Stream output in real-time
-            for line in iter(process.stdout.readline, ''):
-                if line.strip():
-                    print(f"📡 {line.strip()}")
-                    analysis_buffer += line
-                    
-                    # Check for critical fronthaul issues
-                    if "FRONTHAUL ISSUE:" in line or "🚨" in line:
-                        print(f"⚠️  ALERT: {line.strip()}")
-                        self.detected_anomalies.append(line.strip())
-            
-            process.wait()
-            
-            print("-" * 40)
-            print(f"✅ Analysis complete. Detected {len(self.detected_anomalies)} critical issues.")
-            
-            return analysis_buffer
-            
-        except FileNotFoundError:
-            print("❌ Error: llama-cli not found. Please install llama.cpp")
-            return "Error: llama.cpp not available"
-        except Exception as e:
-            print(f"❌ Error during analysis: {str(e)}")
-            return f"Error: {str(e)}"
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+                
+            # Format different types of analysis
+            if any(keyword in line.lower() for keyword in ['critical', 'urgent', 'failure', 'violation']):
+                print(f"FRONTHAUL ISSUE: {line}")
+            elif any(keyword in line.lower() for keyword in ['latency', 'timing', 'jitter', 'loss']):
+                print(f"MEASUREMENT: {line}")
+            elif any(keyword in line.lower() for keyword in ['recommend', 'check', 'verify', 'test']):
+                print(f"REMEDIATION: {line}")
+            elif any(keyword in line.lower() for keyword in ['cause', 'reason', 'likely']):
+                print(f"ROOT CAUSE: {line}")
+            elif any(keyword in line.lower() for keyword in ['action', 'step', 'immediate']):
+                print(f"ACTION PLAN: {line}")
+            else:
+                print(f"ANALYSIS: {line}")
     
-    def analyze_pcap_file(self, pcap_file):
-        """Main analysis function"""
-        print(f"🔍 Analyzing PCAP: {pcap_file}")
-        print("📊 Loading packets...")
+    def provide_fallback_analysis(self, data):
+        """Provide expert analysis when AI is unavailable"""
+        print("EXPERT FRONTHAUL ANALYSIS:")
+        print("-" * 40)
         
-        try:
-            packets = rdpcap(pcap_file)
-            print(f"✅ Loaded {len(packets)} packets")
-            
-            print("🔬 Analyzing fronthaul patterns...")
-            analysis_data = self.analyze_fronthaul_timing(packets)
-            
-            print(f"📈 Found {len(analysis_data['timing_violations'])} timing violations")
-            print(f"📡 Found {len(analysis_data['du_ru_communications'])} DU-RU communications")
-            print(f"🌐 Found {len(analysis_data['ecpri_flows'])} eCPRI flows")
-            
-            print("\n🎯 Creating specialized fronthaul analysis prompt...")
-            prompt = self.create_streaming_prompt(analysis_data, pcap_file)
-            
-            print("🚀 Starting streaming Mistral analysis...")
-            result = self.stream_analysis(prompt)
-            
-            return result
-            
-        except Exception as e:
-            print(f"❌ Error processing PCAP: {str(e)}")
-            return None
+        # Communication breakdown analysis
+        if data['failure_rate'] > 5:
+            print(f"FRONTHAUL ISSUE: COMMUNICATION_BREAKDOWN - CRITICAL")
+            print(f"MEASUREMENT: {data['failure_rate']:.1f}% of DU control messages received no RU response")
+            print("REMEDIATION: Verify RU power status, check physical fiber connections, test signal strength")
+            print()
+        
+        # Latency violation analysis
+        if data['avg_latency_us'] > 100:
+            print(f"FRONTHAUL ISSUE: ULTRA_LOW_LATENCY_VIOLATION - CRITICAL")
+            print(f"MEASUREMENT: {data['latency_violations']} messages exceeded 100μs (avg: {data['avg_latency_us']:.1f}μs vs required ≤100μs)")
+            print("REMEDIATION: Check DU processing delays, network congestion, and hardware bottlenecks")
+            print()
+        
+        # Severe timing issues
+        if data['avg_latency_us'] > 1000:
+            print(f"FRONTHAUL ISSUE: SEVERE_LATENCY_VIOLATION - CRITICAL")
+            print(f"MEASUREMENT: Round-trip latencies averaging {data['avg_latency_us']:.1f}μs detected ({data['avg_latency_us']/100:.1f}x over threshold)")
+            print("REMEDIATION: Immediate investigation of network path and hardware performance")
+            print()
+        
+        # Jitter analysis
+        if data['jitter_issues'] > 0:
+            print(f"FRONTHAUL ISSUE: JITTER_VIOLATION - HIGH")
+            print(f"MEASUREMENT: {data['jitter_issues']} jitter events exceeding 50μs synchronization threshold")
+            print("REMEDIATION: Check buffer management, clock synchronization, and network stability")
+            print()
+        
+        # Packet loss analysis  
+        if data['packet_loss_events'] > 0:
+            print(f"FRONTHAUL ISSUE: PACKET_LOSS_BURST - HIGH")
+            print(f"MEASUREMENT: {data['packet_loss_events']} windows with >20% packet loss detected affecting protocol reliability")
+            print("REMEDIATION: Inspect physical layer - cables, connectors, interference sources")
+            print()
+        
+        # Root cause analysis
+        print("ROOT CAUSE ANALYSIS:")
+        if data['failure_rate'] > 10:
+            print("Primary issue appears to be RU processing delays or connectivity problems")
+        if data['avg_latency_us'] > 200:
+            print("Secondary issue is network congestion causing timing violations")
+        print("Recommend immediate physical layer inspection and RU diagnostics")
+        print()
+        
+        # Action plan
+        print("IMMEDIATE ACTIONS REQUIRED:")
+        print("1. Check RU power status and LED indicators")
+        print("2. Verify all fiber optic connections and signal quality")
+        print("3. Test DU-RU link with reduced traffic load")
+        print("4. Update RU firmware if outdated")
+        print("5. Monitor for electromagnetic interference")
 
 def main():
-    parser = argparse.ArgumentParser(description='Stream PCAP analysis for DU-RU fronthaul issues using Mistral')
-    parser.add_argument('pcap_file', help='Path to PCAP file')
-    parser.add_argument('--model', default='/tmp/llm_models/mistral-7b-instruct-v0.2.Q4_K_M.gguf',
-                        help='Path to Mistral GGUF model')
+    if len(sys.argv) != 2:
+        print("Usage: python stream_pcap_analysis.py <pcap_file>")
+        print("Example: python stream_pcap_analysis.py fronthaul_capture.pcap")
+        sys.exit(1)
     
-    args = parser.parse_args()
+    pcap_file = sys.argv[1]
     
-    analyzer = StreamingFronthaulAnalyzer(model_path=args.model)
-    result = analyzer.analyze_pcap_file(args.pcap_file)
+    if not os.path.exists(pcap_file):
+        print(f"Error: PCAP file '{pcap_file}' not found")
+        sys.exit(1)
     
-    if result:
-        print("\n" + "=" * 60)
-        print("📋 ANALYSIS SUMMARY")
-        print("=" * 60)
-        print(f"Critical Issues Detected: {len(analyzer.detected_anomalies)}")
-        for issue in analyzer.detected_anomalies:
-            print(f"  • {issue}")
+    print("Starting streaming fronthaul analysis...")
+    print("=" * 60)
+    print(f"Processing: {pcap_file}")
+    
+    try:
+        # Load packets
+        packets = rdpcap(pcap_file)
+        print(f"Total Packets: {len(packets)}")
+        
+        # Initialize analyzer
+        analyzer = UnifiedFronthaulAnalyzer()
+        
+        # Run comprehensive analysis
+        analysis_results = analyzer.analyze_communication_failures(packets)
+        
+        print(f"DU→RU Communications: {analysis_results['total_du_messages']}")
+        print(f"Timing Violations: {analysis_results['latency_violations']}")
+        print(f"CRITICAL DU→RU Issues: {len(analysis_results['communication_failures'])}")
+        
+        # Display critical communication failures
+        if analysis_results['communication_failures']:
+            print()
+            print("CRITICAL DU→RU COMMUNICATION FAILURES:")
+            print(json.dumps(analysis_results['communication_failures'], indent=2))
+        
+        # Run AI analysis
+        analyzer.run_ai_analysis_safe(analysis_results)
+        
+    except Exception as e:
+        print(f"Error processing PCAP file: {e}")
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()
