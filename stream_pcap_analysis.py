@@ -33,8 +33,10 @@ class StreamingFronthaulAnalyzer:
         timing_issues = []
         ecpri_flows = []
         du_ru_comms = []
+        du_to_ru_issues = []  # Specific DU→RU issues
         
         prev_time = None
+        prev_du_to_ru_time = None  # Track DU→RU specific timing
         
         for i, packet in enumerate(packets):
             current_time = float(packet.time) if hasattr(packet, 'time') else 0.0
@@ -44,15 +46,36 @@ class StreamingFronthaulAnalyzer:
                 src_mac = packet[Ether].src
                 dst_mac = packet[Ether].dst
                 
-                # Identify potential DU-RU communication
-                if self.is_fronthaul_traffic(src_mac, dst_mac):
-                    du_ru_comms.append({
+                # Identify specific DU→RU communication direction
+                communication_type = self.get_communication_direction(src_mac, dst_mac)
+                
+                if communication_type:
+                    comm_entry = {
                         'packet_id': i,
                         'timestamp': current_time,
                         'src_mac': src_mac,
                         'dst_mac': dst_mac,
-                        'size': len(packet)
-                    })
+                        'size': len(packet),
+                        'direction': communication_type
+                    }
+                    du_ru_comms.append(comm_entry)
+                    
+                    # Special handling for DU→RU communication
+                    if communication_type == 'DU_TO_RU':
+                        if prev_du_to_ru_time:
+                            du_to_ru_latency = current_time - prev_du_to_ru_time
+                            # Check DU→RU specific timing violations
+                            if du_to_ru_latency > 0.0001:  # > 100μs
+                                du_to_ru_issues.append({
+                                    'packet_id': i,
+                                    'latency_us': float(du_to_ru_latency * 1000000),
+                                    'timestamp': current_time,
+                                    'severity': 'CRITICAL' if du_to_ru_latency > 0.001 else 'HIGH',
+                                    'src_mac': src_mac,
+                                    'dst_mac': dst_mac,
+                                    'issue_type': 'DU_TO_RU_TIMING_VIOLATION'
+                                })
+                        prev_du_to_ru_time = current_time
             
             # Check for eCPRI traffic
             if IP in packet and UDP in packet:
@@ -88,20 +111,34 @@ class StreamingFronthaulAnalyzer:
             'timing_violations': timing_issues,
             'ecpri_flows': ecpri_flows,
             'du_ru_communications': du_ru_comms,
+            'du_to_ru_issues': du_to_ru_issues,  # Specific DU→RU problems
             'total_packets': len(packets)
         }
     
-    def is_fronthaul_traffic(self, src_mac, dst_mac):
-        """Identify DU-RU fronthaul traffic patterns"""
-        # Actual DU and RU equipment MAC addresses for this network
-        du_ouis = ['00:11:22']  # DU MAC: 00:11:22:33:44:67
-        ru_ouis = ['6c:ad:ad']  # RU MAC: 6c:ad:ad:00:03:2a
+    def get_communication_direction(self, src_mac, dst_mac):
+        """Identify specific DU-RU communication direction"""
+        # Actual equipment MAC addresses
+        du_prefix = '00:11:22'  # DU MAC: 00:11:22:33:44:67
+        ru_prefix = '6c:ad:ad'  # RU MAC: 6c:ad:ad:00:03:2a
         
         src_oui = src_mac[:8].lower()
         dst_oui = dst_mac[:8].lower()
         
-        return any(oui in src_oui for oui in du_ouis + ru_ouis) or \
-               any(oui in dst_oui for oui in du_ouis + ru_ouis)
+        # Check for specific directional communication
+        if du_prefix in src_oui and ru_prefix in dst_oui:
+            return 'DU_TO_RU'  # DU sending to RU
+        elif ru_prefix in src_oui and du_prefix in dst_oui:
+            return 'RU_TO_DU'  # RU sending to DU
+        elif du_prefix in src_oui or du_prefix in dst_oui:
+            return 'DU_OTHER'  # DU communicating with other equipment
+        elif ru_prefix in src_oui or ru_prefix in dst_oui:
+            return 'RU_OTHER'  # RU communicating with other equipment
+        
+        return None  # Not DU-RU related traffic
+    
+    def is_fronthaul_traffic(self, src_mac, dst_mac):
+        """Identify DU-RU fronthaul traffic patterns"""
+        return self.get_communication_direction(src_mac, dst_mac) is not None
     
     def is_ecpri_traffic(self, src_port, dst_port):
         """Identify eCPRI traffic"""
@@ -123,7 +160,10 @@ DU-RU Communications: {len(analysis_data['du_ru_communications'])}
 eCPRI Flows: {len(analysis_data['ecpri_flows'])}
 Timing Violations: {len(analysis_data['timing_violations'])}
 
-CRITICAL TIMING VIOLATIONS (>100μs):
+CRITICAL DU→RU TIMING VIOLATIONS:
+{json.dumps(serialize_for_json(analysis_data['du_to_ru_issues'][:10]), indent=2)}
+
+ALL TIMING VIOLATIONS (>100μs):
 {json.dumps(serialize_for_json(analysis_data['timing_violations'][:10]), indent=2)}
 
 FRONTHAUL COMMUNICATION PATTERNS:
@@ -134,15 +174,17 @@ eCPRI TRAFFIC ANALYSIS:
 
 STREAM YOUR ANALYSIS focusing on:
 
-1. TIMING VIOLATIONS:
-   - Any latency > 100μs is CRITICAL for 5G fronthaul
-   - Jitter affecting synchronization
-   - Packet timing irregularities
+1. DU→RU SPECIFIC TIMING VIOLATIONS:
+   - Commands from DU (00:11:22:33:44:67) to RU (6c:ad:ad:00:03:2a)
+   - Any DU→RU latency > 100μs is CRITICAL for fronthaul control
+   - Control command delivery delays affecting RU response
+   - Configuration update timing issues
 
 2. DU-RU COMMUNICATION ISSUES:
-   - Missing acknowledgments between DU and RU
-   - Communication flow interruptions
-   - Protocol sequence violations
+   - DU control command failures to reach RU
+   - Missing RU acknowledgments to DU commands
+   - DU→RU communication flow interruptions
+   - Protocol sequence violations in fronthaul control
 
 3. eCPRI PROTOCOL PROBLEMS:
    - Header validation issues
