@@ -102,9 +102,9 @@ Response format: List each anomaly with type, severity (Low/Medium/High), and de
     def query_mistral(self, prompt):
         """Query Mistral model using llama.cpp"""
         try:
-            # Command for llama.cpp (adjust path as needed)
+            # Command for llama.cpp using correct path
             cmd = [
-                "llama.cpp",  # or "./llama-cli" or full path to your llama.cpp binary
+                "/tmp/llama.cpp/build/bin/llama-cli",  # Using correct llama.cpp path
                 "--model", self.model_path,
                 "--prompt", prompt,
                 "--n-predict", "1024",

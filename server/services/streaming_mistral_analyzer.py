@@ -222,7 +222,7 @@ Focus on actionable insights for 5G network engineers. [/INST]</s>"""
         """Stream Mistral analysis with real-time output"""
         try:
             cmd = [
-                "llama-cli",  # Adjust to your llama.cpp binary name
+                "/tmp/llama.cpp/build/bin/llama-cli",  # Using correct llama.cpp path
                 "--model", self.model_path,
                 "--prompt", prompt,
                 "--n-predict", "2048",

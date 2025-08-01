@@ -22,19 +22,15 @@ def test_mistral_setup():
         print(f"❌ Model not found at: {model_path}")
         return False
     
-    # Check for llama.cpp binary
-    llama_bins = ["llama-cli", "llama.cpp", "/usr/local/bin/llama.cpp/main"]
-    llama_found = False
-    
-    for bin_name in llama_bins:
-        if os.system(f"which {bin_name} > /dev/null 2>&1") == 0:
-            print(f"✅ Found llama.cpp binary: {bin_name}")
-            llama_found = True
-            break
-    
-    if not llama_found:
-        print("⚠️  llama.cpp binary not found in PATH")
-        print("   Install with: git clone https://github.com/ggerganov/llama.cpp && cd llama.cpp && make")
+    # Check for llama.cpp binary at specified location
+    llama_path = "/tmp/llama.cpp/build/bin/llama-cli"
+    if os.path.exists(llama_path):
+        print(f"✅ Found llama.cpp binary: {llama_path}")
+        llama_found = True
+    else:
+        print(f"❌ llama.cpp binary not found at: {llama_path}")
+        print("   Expected location: /tmp/llama.cpp/build/bin/llama-cli")
+        llama_found = False
     
     # Test basic functionality
     print("\n🧪 Testing basic Python dependencies")
