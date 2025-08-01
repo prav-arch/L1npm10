@@ -268,22 +268,13 @@ class UnifiedFronthaulAnalyzer:
                     "-c", "4096"   # Increased context
                 ]
                 
-                print("LLM is analyzing PCAP packet data directly...")
-                result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+                print("LLM is streaming analysis of PCAP packet data...")
+                print("LLM STREAMING ANALYSIS RESULTS:")
+                print("-" * 40)
                 
-                if result.returncode == 0:
-                    print("LLM PCAP ANALYSIS RESULTS:")
-                    print("-" * 40)
-                    ai_response = result.stdout.strip()
-                    
-                    # Process and format the LLM's direct packet analysis
-                    self.format_llm_packet_analysis(ai_response)
-                    
-                    # Extract structured findings from LLM response
-                    return self.extract_findings_from_llm_response(ai_response)
-                else:
-                    print(f"LLM analysis error: {result.stderr}")
-                    return self.provide_basic_packet_analysis(packets)
+                # Use streaming subprocess for real-time output
+                findings = self.stream_llm_analysis_subprocess(cmd)
+                return findings
                     
             finally:
                 # Clean up temporary file
@@ -380,21 +371,25 @@ ANALYZE FOR:
 1. DU sends but RU doesn't respond (communication failures)
 2. Response latency >100μs (timing violations)
 3. Jitter >50μs (synchronization issues)
-4. Root causes and fixes
+4. Root causes from packet patterns
 
 Requirements: ≤100μs latency, <50μs jitter, <1% loss
 
-Provide specific findings with packet IDs and troubleshooting steps."""
+Provide ONLY analysis findings with packet IDs. NO recommendations or troubleshooting steps."""
 
         return prompt
     
     def format_llm_packet_analysis(self, ai_response):
-        """Format and display LLM's direct packet analysis"""
+        """Format and display LLM's direct packet analysis (NO recommendations)"""
         lines = ai_response.split('\n')
         
         for line in lines:
             line = line.strip()
             if not line:
+                continue
+                
+            # Skip recommendation lines as user doesn't want them
+            if any(keyword in line.lower() for keyword in ['recommend', 'check', 'verify', 'action', 'should', 'troubleshoot']):
                 continue
                 
             # Format different types of analysis with prefixes
@@ -406,8 +401,6 @@ Provide specific findings with packet IDs and troubleshooting steps."""
                 print(f"SYNC ANALYSIS: {line}")
             elif any(keyword in line.lower() for keyword in ['root cause', 'reason', 'likely cause']):
                 print(f"ROOT CAUSE: {line}")
-            elif any(keyword in line.lower() for keyword in ['recommend', 'check', 'verify', 'action']):
-                print(f"RECOMMENDATION: {line}")
             elif any(keyword in line.lower() for keyword in ['critical', 'urgent', 'immediate']):
                 print(f"CRITICAL FINDING: {line}")
             else:
@@ -439,6 +432,84 @@ Provide specific findings with packet IDs and troubleshooting steps."""
                 findings['recommendations'].append(line)
         
         return findings
+    
+    def stream_llm_analysis_subprocess(self, cmd):
+        """Stream LLM output in real-time and format analysis (NO recommendations)"""
+        import sys
+        import time
+        
+        findings = {
+            'communication_failures': [],
+            'timing_violations': [],
+            'critical_issues': [],
+            'recommendations': []  # Will be empty since user doesn't want them
+        }
+        
+        try:
+            # Start subprocess with real-time output
+            process = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                bufsize=1,  # Line buffered
+                universal_newlines=True
+            )
+            
+            output_buffer = ""
+            
+            # Read output line by line as it comes
+            while True:
+                output = process.stdout.readline()
+                if output == '' and process.poll() is not None:
+                    break
+                if output:
+                    line = output.strip()
+                    output_buffer += line + "\n"
+                    
+                    # Filter out recommendation lines as user doesn't want them
+                    if any(keyword in line.lower() for keyword in ['recommend', 'check', 'verify', 'action', 'should', 'troubleshoot']):
+                        continue
+                    
+                    # Format and display analysis in real-time
+                    if any(keyword in line.lower() for keyword in ['packet', 'communication failure', 'no response']):
+                        print(f"PACKET ANALYSIS: {line}")
+                        findings['communication_failures'].append(line)
+                        sys.stdout.flush()
+                    elif any(keyword in line.lower() for keyword in ['latency', 'timing', 'microsecond', 'μs']):
+                        print(f"TIMING ANALYSIS: {line}")
+                        findings['timing_violations'].append(line)
+                        sys.stdout.flush()
+                    elif any(keyword in line.lower() for keyword in ['jitter', 'synchronization', 'sync']):
+                        print(f"SYNC ANALYSIS: {line}")
+                        sys.stdout.flush()
+                    elif any(keyword in line.lower() for keyword in ['root cause', 'reason', 'likely cause']):
+                        print(f"ROOT CAUSE: {line}")
+                        sys.stdout.flush()
+                    elif any(keyword in line.lower() for keyword in ['critical', 'urgent', 'immediate']):
+                        print(f"CRITICAL FINDING: {line}")
+                        findings['critical_issues'].append(line)
+                        sys.stdout.flush()
+                    elif line and not line.startswith(('#', '>', '<', '|')):  # Skip system messages
+                        print(f"ANALYSIS: {line}")
+                        sys.stdout.flush()
+                    
+                    # Small delay to show streaming effect
+                    time.sleep(0.1)
+            
+            # Wait for process to complete
+            process.wait()
+            
+            if process.returncode != 0:
+                stderr_output = process.stderr.read()
+                print(f"LLM streaming error: {stderr_output}")
+                return self.provide_basic_packet_analysis([])
+                
+            return findings
+            
+        except Exception as e:
+            print(f"Streaming error: {e}")
+            return self.provide_basic_packet_analysis([])
     
     def provide_basic_packet_analysis(self, packets):
         """Provide basic packet analysis when LLM is unavailable"""

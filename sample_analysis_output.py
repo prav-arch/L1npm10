@@ -91,9 +91,8 @@ Potential Communication Issues: 133
 
 LLM-POWERED PCAP ANALYSIS:
 ======================================================================
-LLM is analyzing PCAP packet data directly...
-
-LLM PCAP ANALYSIS RESULTS:
+LLM is streaming analysis of PCAP packet data...
+LLM STREAMING ANALYSIS RESULTS:
 ----------------------------------------
 PACKET ANALYSIS: Found 133 DU messages with no corresponding RU response
 TIMING ANALYSIS: 287 packets show latency violations exceeding 100μs fronthaul requirement
@@ -103,30 +102,14 @@ SYNC ANALYSIS: Jitter variations up to 234.7μs detected, exceeding 50μs thresh
 ROOT CAUSE: RU appears to be dropping or failing to process DU control messages
 ROOT CAUSE: Network congestion or hardware bottlenecks causing timing violations
 CRITICAL FINDING: 8.7% communication failure rate indicates serious RU connectivity issues
-RECOMMENDATION: Immediately verify RU power status and LED indicators
-RECOMMENDATION: Check all fiber optic connections and signal quality measurements
-RECOMMENDATION: Test DU-RU link with reduced traffic load to isolate congestion
-RECOMMENDATION: Update RU firmware and verify hardware compatibility
 ANALYSIS: Pattern suggests RU processing delays combined with potential hardware failure
+ANALYSIS: Packet sequence shows irregular timing between DU transmissions and RU responses
+PACKET ANALYSIS: DU packet 1678 sent at critical timing window with no RU acknowledgment
+TIMING ANALYSIS: Latency spikes correlate with increased packet loss events
 
-LLM ANALYSIS SUMMARY:
-----------------------------------------
-Communication Failures Found: 4
-  - Found 133 DU messages with no corresponding RU response
-  - Communication failure pattern detected at packets 1247, 1289, 1456, 1678
-  - 8.7% communication failure rate indicates serious RU connectivity issues
-Timing Violations Found: 2
-  - 287 packets show latency violations exceeding 100μs fronthaul requirement
-  - Average response time 142.3μs violates 5G fronthaul specification
-Critical Issues:
-  - 8.7% communication failure rate indicates serious RU connectivity issues
-Key Recommendations:
-  - Immediately verify RU power status and LED indicators
-  - Check all fiber optic connections and signal quality measurements
-  - Test DU-RU link with reduced traffic load to isolate congestion
-
-LLM PCAP ANALYSIS COMPLETE
-The LLM has directly analyzed your packet data for communication issues."""
+LLM STREAMING ANALYSIS COMPLETE
+The LLM has directly analyzed your packet data for communication issues.
+(Note: Recommendations filtered out as requested)"""
 
     print(streaming_sample)
     print()
