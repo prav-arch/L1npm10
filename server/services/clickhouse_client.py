@@ -222,7 +222,8 @@ class ClickHouseClient:
     def get_processed_files(self) -> List[Dict[str, Any]]:
         """Get all processed files"""
         result = self.client.query("SELECT * FROM processed_files ORDER BY upload_date DESC")
-        return [dict(zip(result.column_names, row)) for row in result.result_rows]
+        files = [dict(zip(result.column_names, row)) for row in result.result_rows]
+        return convert_decimals(files)
 
 # Global client instance
 clickhouse_client = ClickHouseClient()
@@ -242,6 +243,7 @@ if __name__ == "__main__":
             if query.strip().upper().startswith('SELECT'):
                 result = clickhouse_client.client.query(query, params)
                 output = [dict(zip(result.column_names, row)) for row in result.result_rows]
+                output = convert_decimals(output)
             elif query.strip().upper().startswith('INSERT'):
                 clickhouse_client.client.command(query, params)
                 output = {"success": True}
