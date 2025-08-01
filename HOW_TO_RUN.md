@@ -2,10 +2,11 @@
 
 ## Quick Start Commands
 
-### 1. Unified Communication Failure Analysis (Recommended)
+### 1. LLM-Powered PCAP Analysis (Recommended)
 ```bash
 python stream_pcap_analysis.py YOUR_PCAP_FILE.pcap
 ```
+**NEW: LLM directly analyzes PCAP packet data for communication issues**
 **FIXED: "Argument list too long" error resolved using temporary files**
 
 ### 2. Setup Verification

@@ -75,52 +75,58 @@ IMMEDIATE ACTIONS REQUIRED:
     print(sample_output)
     print()
     
-    print("SAMPLE OUTPUT: Streaming Analysis")
+    print("SAMPLE OUTPUT: LLM-Powered PCAP Analysis")
     print("=" * 50)
     print()
     print("$ python stream_pcap_analysis.py fronthaul_capture.pcap")
     print()
     
-    streaming_sample = """🔄 Starting streaming fronthaul analysis...
+    streaming_sample = """Starting LLM-powered PCAP analysis...
 ============================================================
-📁 Processing: fronthaul_capture.pcap
-📊 Total Packets: 18,947
-🔍 DU→RU Communications: 1,534
-⚠️  Timing Violations: 287
-🚨 CRITICAL DU→RU Issues: 133
+Processing: fronthaul_capture.pcap
+Total Packets: 18,947
+DU->RU Communications: 1,534
+RU->DU Responses: 1,401
+Potential Communication Issues: 133
 
-COMMUNICATION FAILURE ANALYSIS:
-DU→RU Messages: 1,534
-Communication Failures: 133
+LLM-POWERED PCAP ANALYSIS:
+======================================================================
+LLM is analyzing PCAP packet data directly...
 
-CRITICAL DU→RU COMMUNICATION FAILURES:
-[
-  {
-    "packet_id": 1247,
-    "timestamp": 1625097601.234567,
-    "issue_type": "NO_RU_RESPONSE", 
-    "severity": "CRITICAL",
-    "description": "DU message #1247 - RU never responded (>1ms timeout)"
-  },
-  {
-    "packet_id": 1289,
-    "timestamp": 1625097601.456789,
-    "issue_type": "NO_RU_RESPONSE",
-    "severity": "CRITICAL", 
-    "description": "DU message #1289 - RU never responded (>1ms timeout)"
-  }
-]
-
-🤖 Mistral Analysis Stream:
+LLM PCAP ANALYSIS RESULTS:
 ----------------------------------------
-📡 Analyzing 5G fronthaul communication between DU and RU...
-📡 CRITICAL FINDING: 8.7% communication failure rate exceeds acceptable thresholds
-📡 DU (00:11:22:33:44:67) is transmitting commands but RU (6c:ad:ad:00:03:2a) is not responding
-📡 This indicates either RU hardware failure or severe connectivity issues
-📡 RECOMMENDATION: Immediate RU diagnostics required - check power, connections, firmware
-📡 TIMING ANALYSIS: Average 142.3μs latency violates 5G fronthaul ≤100μs requirement
-📡 ROOT CAUSE: Likely combination of RU processing delays and network congestion
-📡 ACTION PLAN: 1) Verify RU operational status 2) Test signal quality 3) Check for interference"""
+PACKET ANALYSIS: Found 133 DU messages with no corresponding RU response
+TIMING ANALYSIS: 287 packets show latency violations exceeding 100μs fronthaul requirement
+PACKET ANALYSIS: Communication failure pattern detected at packets 1247, 1289, 1456, 1678
+TIMING ANALYSIS: Average response time 142.3μs violates 5G fronthaul specification
+SYNC ANALYSIS: Jitter variations up to 234.7μs detected, exceeding 50μs threshold
+ROOT CAUSE: RU appears to be dropping or failing to process DU control messages
+ROOT CAUSE: Network congestion or hardware bottlenecks causing timing violations
+CRITICAL FINDING: 8.7% communication failure rate indicates serious RU connectivity issues
+RECOMMENDATION: Immediately verify RU power status and LED indicators
+RECOMMENDATION: Check all fiber optic connections and signal quality measurements
+RECOMMENDATION: Test DU-RU link with reduced traffic load to isolate congestion
+RECOMMENDATION: Update RU firmware and verify hardware compatibility
+ANALYSIS: Pattern suggests RU processing delays combined with potential hardware failure
+
+LLM ANALYSIS SUMMARY:
+----------------------------------------
+Communication Failures Found: 4
+  - Found 133 DU messages with no corresponding RU response
+  - Communication failure pattern detected at packets 1247, 1289, 1456, 1678
+  - 8.7% communication failure rate indicates serious RU connectivity issues
+Timing Violations Found: 2
+  - 287 packets show latency violations exceeding 100μs fronthaul requirement
+  - Average response time 142.3μs violates 5G fronthaul specification
+Critical Issues:
+  - 8.7% communication failure rate indicates serious RU connectivity issues
+Key Recommendations:
+  - Immediately verify RU power status and LED indicators
+  - Check all fiber optic connections and signal quality measurements
+  - Test DU-RU link with reduced traffic load to isolate congestion
+
+LLM PCAP ANALYSIS COMPLETE
+The LLM has directly analyzed your packet data for communication issues."""
 
     print(streaming_sample)
     print()

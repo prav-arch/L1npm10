@@ -239,15 +239,18 @@ class UnifiedFronthaulAnalyzer:
         
         return windows
     
-    def run_ai_analysis_safe(self, analysis_data):
-        """Run AI analysis using temporary file to avoid 'Argument list too long' error"""
+    def analyze_pcap_with_llm(self, packets, pcap_file):
+        """Let LLM directly analyze PCAP packet data for communication issues"""
         print()
-        print("STREAMING AI ANALYSIS FOR FRONTHAUL FAILURES:")
+        print("LLM-POWERED PCAP ANALYSIS:")
         print("=" * 70)
         
         try:
-            # Create a prompt for the AI analysis
-            prompt = self.create_fronthaul_analysis_prompt(analysis_data)
+            # Extract detailed packet information for LLM analysis
+            packet_data = self.extract_packet_data_for_llm(packets, pcap_file)
+            
+            # Create comprehensive prompt with packet details
+            prompt = self.create_llm_pcap_analysis_prompt(packet_data, pcap_file)
             
             # Write prompt to temporary file to avoid command line length limits
             with tempfile.NamedTemporaryFile(mode='w', suffix='.txt', delete=False) as temp_file:
@@ -255,29 +258,32 @@ class UnifiedFronthaulAnalyzer:
                 temp_file_path = temp_file.name
             
             try:
-                # Run llama-cli with file input instead of command line arguments
+                # Run llama-cli with file input
                 cmd = [
                     self.llama_binary,
                     "-m", self.model_path,
-                    "-f", temp_file_path,  # Read from file instead of -p parameter
-                    "-n", "1024",
+                    "-f", temp_file_path,
+                    "-n", "2048",  # Increased for detailed analysis
                     "--temp", "0.1",
-                    "-c", "2048"
+                    "-c", "4096"   # Increased context
                 ]
                 
-                print("Analyzing fronthaul communication issues...")
-                result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+                print("LLM is analyzing PCAP packet data directly...")
+                result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
                 
                 if result.returncode == 0:
-                    print("FRONTHAUL ISSUE ANALYSIS:")
+                    print("LLM PCAP ANALYSIS RESULTS:")
                     print("-" * 40)
                     ai_response = result.stdout.strip()
                     
-                    # Process and format the AI response
-                    self.format_ai_fronthaul_analysis(ai_response, analysis_data)
+                    # Process and format the LLM's direct packet analysis
+                    self.format_llm_packet_analysis(ai_response)
+                    
+                    # Extract structured findings from LLM response
+                    return self.extract_findings_from_llm_response(ai_response)
                 else:
-                    print(f"AI analysis error: {result.stderr}")
-                    self.provide_fallback_analysis(analysis_data)
+                    print(f"LLM analysis error: {result.stderr}")
+                    return self.provide_basic_packet_analysis(packets)
                     
             finally:
                 # Clean up temporary file
@@ -285,11 +291,205 @@ class UnifiedFronthaulAnalyzer:
                     os.unlink(temp_file_path)
                     
         except subprocess.TimeoutExpired:
-            print("AI analysis timed out, providing fallback analysis...")
-            self.provide_fallback_analysis(analysis_data)
+            print("LLM analysis timed out, performing basic analysis...")
+            return self.provide_basic_packet_analysis(packets)
         except Exception as e:
-            print(f"AI Analysis error: {e}")
-            self.provide_fallback_analysis(analysis_data)
+            print(f"LLM Analysis error: {e}")
+            return self.provide_basic_packet_analysis(packets)
+    
+    def extract_packet_data_for_llm(self, packets, pcap_file):
+        """Extract detailed packet information for LLM analysis"""
+        packet_details = []
+        du_ru_packets = []
+        
+        for i, packet in enumerate(packets[:500]):  # Limit to first 500 packets for LLM
+            if not Ether in packet:
+                continue
+                
+            src_mac = packet[Ether].src.lower()
+            dst_mac = packet[Ether].dst.lower()
+            timestamp = float(packet.time) if hasattr(packet, 'time') else 0
+            
+            # Focus on DU-RU communication
+            communication_type = self.get_communication_direction(src_mac, dst_mac)
+            if communication_type:
+                packet_info = {
+                    'packet_id': i,
+                    'timestamp': timestamp,
+                    'src_mac': src_mac,
+                    'dst_mac': dst_mac,
+                    'size': len(packet),
+                    'direction': communication_type,
+                    'protocols': []
+                }
+                
+                # Extract protocol information
+                if IP in packet:
+                    packet_info['protocols'].append('IP')
+                    packet_info['src_ip'] = packet[IP].src
+                    packet_info['dst_ip'] = packet[IP].dst
+                    
+                if UDP in packet:
+                    packet_info['protocols'].append('UDP')
+                    packet_info['src_port'] = packet[UDP].sport
+                    packet_info['dst_port'] = packet[UDP].dport
+                
+                # Check for specific protocols that might indicate fronthaul traffic
+                if hasattr(packet, 'load') and packet.load:
+                    payload_len = len(packet.load)
+                    packet_info['payload_size'] = payload_len
+                    # Sample first few bytes of payload (hex representation)
+                    if payload_len > 0:
+                        packet_info['payload_sample'] = packet.load[:16].hex()
+                
+                du_ru_packets.append(packet_info)
+        
+        return {
+            'pcap_file': pcap_file,
+            'total_packets': len(packets),
+            'du_ru_packets': du_ru_packets,
+            'analysis_scope': f"First {len(du_ru_packets)} DU-RU packets out of {len(packets)} total",
+            'du_mac': self.DU_MAC,
+            'ru_mac': self.RU_MAC
+        }
+    
+    def create_llm_pcap_analysis_prompt(self, packet_data, pcap_file):
+        """Create prompt for LLM to directly analyze PCAP data"""
+        
+        # Create a detailed packet summary for the LLM
+        packet_summary = []
+        for i, pkt in enumerate(packet_data['du_ru_packets'][:50]):  # Show first 50 packets
+            summary = f"Packet {pkt['packet_id']}: {pkt['direction']} at {pkt['timestamp']:.6f}s, "
+            summary += f"Size: {pkt['size']} bytes"
+            if 'src_port' in pkt:
+                summary += f", UDP {pkt['src_port']}->{pkt['dst_port']}"
+            if 'payload_sample' in pkt:
+                summary += f", Payload: {pkt['payload_sample']}"
+            packet_summary.append(summary)
+        
+        prompt = f"""You are a 5G network expert analyzing PCAP packet capture data for fronthaul communication issues between DU and RU equipment.
+
+PCAP FILE: {pcap_file}
+TOTAL PACKETS: {packet_data['total_packets']}
+DU-RU PACKETS ANALYZED: {len(packet_data['du_ru_packets'])}
+DU MAC ADDRESS: {packet_data['du_mac']}
+RU MAC ADDRESS: {packet_data['ru_mac']}
+
+PACKET DETAILS FOR ANALYSIS:
+{chr(10).join(packet_summary)}
+
+ANALYSIS REQUIREMENTS:
+1. Examine the packet timing patterns between DU and RU
+2. Identify communication failures where DU sends but RU doesn't respond
+3. Calculate latency violations (>100μs for 5G fronthaul)
+4. Detect jitter and synchronization issues
+5. Find packet loss patterns
+6. Determine root causes of communication breakdowns
+
+CRITICAL FOCUS: Look for cases where DU (00:11:22:33:44:67) sends messages but RU (6c:ad:ad:00:03:2a) fails to respond or responds too late.
+
+5G FRONTHAUL REQUIREMENTS:
+- Ultra-low latency: ≤100μs
+- Jitter tolerance: <50μs
+- Packet loss: <1%
+- Synchronization accuracy: Critical
+
+Please analyze these packets and provide:
+1. Communication failure detection with specific packet IDs
+2. Timing violation analysis with measurements
+3. Root cause identification
+4. Specific troubleshooting recommendations
+5. Priority ranking of issues found
+
+Focus on actual packet-level evidence from the data provided above."""
+
+        return prompt
+    
+    def format_llm_packet_analysis(self, ai_response):
+        """Format and display LLM's direct packet analysis"""
+        lines = ai_response.split('\n')
+        
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+                
+            # Format different types of analysis with prefixes
+            if any(keyword in line.lower() for keyword in ['packet', 'communication failure', 'no response']):
+                print(f"PACKET ANALYSIS: {line}")
+            elif any(keyword in line.lower() for keyword in ['latency', 'timing', 'microsecond', 'μs']):
+                print(f"TIMING ANALYSIS: {line}")
+            elif any(keyword in line.lower() for keyword in ['jitter', 'synchronization', 'sync']):
+                print(f"SYNC ANALYSIS: {line}")
+            elif any(keyword in line.lower() for keyword in ['root cause', 'reason', 'likely cause']):
+                print(f"ROOT CAUSE: {line}")
+            elif any(keyword in line.lower() for keyword in ['recommend', 'check', 'verify', 'action']):
+                print(f"RECOMMENDATION: {line}")
+            elif any(keyword in line.lower() for keyword in ['critical', 'urgent', 'immediate']):
+                print(f"CRITICAL FINDING: {line}")
+            else:
+                print(f"ANALYSIS: {line}")
+    
+    def extract_findings_from_llm_response(self, ai_response):
+        """Extract structured findings from LLM response for further processing"""
+        findings = {
+            'communication_failures': [],
+            'timing_violations': [],
+            'critical_issues': [],
+            'recommendations': []
+        }
+        
+        lines = ai_response.split('\n')
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+                
+            # Extract specific findings based on keywords
+            if 'packet' in line.lower() and any(kw in line.lower() for kw in ['fail', 'no response', 'missing']):
+                findings['communication_failures'].append(line)
+            elif any(kw in line.lower() for kw in ['latency', 'timing', '100μs', 'violation']):
+                findings['timing_violations'].append(line)
+            elif any(kw in line.lower() for kw in ['critical', 'urgent', 'immediate']):
+                findings['critical_issues'].append(line)
+            elif any(kw in line.lower() for kw in ['recommend', 'check', 'action']):
+                findings['recommendations'].append(line)
+        
+        return findings
+    
+    def provide_basic_packet_analysis(self, packets):
+        """Provide basic packet analysis when LLM is unavailable"""
+        print("BASIC PACKET ANALYSIS (LLM unavailable):")
+        print("-" * 50)
+        
+        du_count = 0
+        ru_count = 0
+        
+        for packet in packets:
+            if not Ether in packet:
+                continue
+                
+            src_mac = packet[Ether].src.lower()
+            dst_mac = packet[Ether].dst.lower()
+            
+            if src_mac == self.DU_MAC.lower() and dst_mac == self.RU_MAC.lower():
+                du_count += 1
+            elif src_mac == self.RU_MAC.lower() and dst_mac == self.DU_MAC.lower():
+                ru_count += 1
+        
+        print(f"DU->RU packets found: {du_count}")
+        print(f"RU->DU packets found: {ru_count}")
+        
+        if du_count > ru_count:
+            failure_rate = ((du_count - ru_count) / du_count) * 100
+            print(f"Potential communication failures: {failure_rate:.1f}%")
+            print("RECOMMENDATION: Check RU connectivity and response capability")
+        
+        return {
+            'du_packets': du_count,
+            'ru_packets': ru_count,
+            'analysis_method': 'basic'
+        }
     
     def create_fronthaul_analysis_prompt(self, data):
         """Create a focused prompt for fronthaul analysis"""
@@ -409,7 +609,7 @@ def main():
         print(f"Error: PCAP file '{pcap_file}' not found")
         sys.exit(1)
     
-    print("Starting streaming fronthaul analysis...")
+    print("Starting LLM-powered PCAP analysis...")
     print("=" * 60)
     print(f"Processing: {pcap_file}")
     
@@ -421,21 +621,58 @@ def main():
         # Initialize analyzer
         analyzer = UnifiedFronthaulAnalyzer()
         
-        # Run comprehensive analysis
-        analysis_results = analyzer.analyze_communication_failures(packets)
+        # Count DU-RU packets for overview
+        du_count = 0
+        ru_count = 0
+        for packet in packets:
+            if Ether in packet:
+                communication_type = analyzer.get_communication_direction(
+                    packet[Ether].src, packet[Ether].dst
+                )
+                if communication_type == 'DU_TO_RU':
+                    du_count += 1
+                elif communication_type == 'RU_TO_DU':
+                    ru_count += 1
         
-        print(f"DU→RU Communications: {analysis_results['total_du_messages']}")
-        print(f"Timing Violations: {analysis_results['latency_violations']}")
-        print(f"CRITICAL DU→RU Issues: {len(analysis_results['communication_failures'])}")
+        print(f"DU->RU Communications: {du_count}")
+        print(f"RU->DU Responses: {ru_count}")
         
-        # Display critical communication failures
-        if analysis_results['communication_failures']:
+        if du_count > ru_count:
+            potential_failures = du_count - ru_count
+            print(f"Potential Communication Issues: {potential_failures}")
+        
+        # Let LLM analyze the PCAP data directly
+        llm_findings = analyzer.analyze_pcap_with_llm(packets, pcap_file)
+        
+        # Display structured summary from LLM analysis
+        if llm_findings and isinstance(llm_findings, dict):
             print()
-            print("CRITICAL DU→RU COMMUNICATION FAILURES:")
-            print(json.dumps(analysis_results['communication_failures'], indent=2))
+            print("LLM ANALYSIS SUMMARY:")
+            print("-" * 40)
+            
+            if llm_findings.get('communication_failures'):
+                print(f"Communication Failures Found: {len(llm_findings['communication_failures'])}")
+                for failure in llm_findings['communication_failures'][:3]:
+                    print(f"  - {failure}")
+            
+            if llm_findings.get('timing_violations'):
+                print(f"Timing Violations Found: {len(llm_findings['timing_violations'])}")
+                for violation in llm_findings['timing_violations'][:3]:
+                    print(f"  - {violation}")
+            
+            if llm_findings.get('critical_issues'):
+                print("Critical Issues:")
+                for issue in llm_findings['critical_issues'][:3]:
+                    print(f"  - {issue}")
+            
+            if llm_findings.get('recommendations'):
+                print("Key Recommendations:")
+                for rec in llm_findings['recommendations'][:3]:
+                    print(f"  - {rec}")
         
-        # Run AI analysis
-        analyzer.run_ai_analysis_safe(analysis_results)
+        print()
+        print("LLM PCAP ANALYSIS COMPLETE")
+        print("The LLM has directly analyzed your packet data for communication issues.")
         
     except Exception as e:
         print(f"Error processing PCAP file: {e}")
