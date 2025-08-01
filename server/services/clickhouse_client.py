@@ -3,6 +3,30 @@ import os
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 import json
+from decimal import Decimal
+
+def convert_decimals(obj):
+    """Convert EDecimal and other decimal types to float for JSON serialization"""
+    if hasattr(obj, '__dict__'):
+        # Handle objects with __dict__
+        return {k: convert_decimals(v) for k, v in obj.__dict__.items()}
+    elif isinstance(obj, (list, tuple)):
+        # Handle lists and tuples
+        return [convert_decimals(item) for item in obj]
+    elif isinstance(obj, dict):
+        # Handle dictionaries
+        return {k: convert_decimals(v) for k, v in obj.items()}
+    elif hasattr(obj, '_value') and hasattr(obj, '__float__'):
+        # Handle EDecimal and similar decimal types
+        return float(obj)
+    elif isinstance(obj, Decimal):
+        # Handle standard decimal types
+        return float(obj)
+    elif hasattr(obj, 'isoformat'):
+        # Handle datetime objects
+        return obj.isoformat()
+    else:
+        return obj
 
 class ClickHouseClient:
     def __init__(self):
@@ -110,7 +134,8 @@ class ClickHouseClient:
         params.extend([limit, offset])
         
         result = self.client.query(query, params)
-        return [dict(zip(result.column_names, row)) for row in result.result_rows]
+        rows = [dict(zip(result.column_names, row)) for row in result.result_rows]
+        return convert_decimals(rows)
     
     def get_dashboard_metrics(self) -> Dict[str, Any]:
         """Get dashboard metrics"""
@@ -121,12 +146,14 @@ class ClickHouseClient:
         
         detection_rate = (files_processed / total_files * 100) if total_files > 0 else 0
         
-        return {
+        metrics = {
             'totalAnomalies': total_anomalies,
             'sessionsAnalyzed': sessions_analyzed,
             'detectionRate': round(detection_rate, 1),
             'filesProcessed': files_processed
         }
+        
+        return convert_decimals(metrics)
     
     def get_anomaly_trends(self, days: int = 7) -> List[Dict[str, Any]]:
         """Get anomaly trends for the last N days"""
@@ -141,7 +168,8 @@ class ClickHouseClient:
         """
         
         result = self.client.query(query, [days])
-        return [{'date': str(row[0]), 'count': row[1]} for row in result.result_rows]
+        trends = [{'date': str(row[0]), 'count': row[1]} for row in result.result_rows]
+        return convert_decimals(trends)
     
     def get_anomaly_type_breakdown(self) -> List[Dict[str, Any]]:
         """Get anomaly breakdown by type"""
@@ -156,8 +184,9 @@ class ClickHouseClient:
         """
         
         result = self.client.query(query)
-        return [{'type': row[0], 'count': row[1], 'percentage': round(row[2], 1)} 
+        breakdown = [{'type': row[0], 'count': row[1], 'percentage': round(float(row[2]), 1) if row[2] is not None else None} 
                 for row in result.result_rows]
+        return convert_decimals(breakdown)
     
     def insert_processed_file(self, file_data: Dict[str, Any]) -> str:
         """Insert processed file record"""
