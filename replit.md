@@ -4,7 +4,7 @@
 
 This is a full-stack web application designed for L1 network troubleshooting and anomaly detection, specifically focused on 5G network monitoring. The system analyzes PCAP files and network logs to detect various types of anomalies including fronthaul issues, UE events, MAC address irregularities, and protocol violations. It features real-time analysis, AI-powered recommendations through TSLAM integration, and a comprehensive dashboard for monitoring network health.
 
-**Latest Update (2025-07-25)**: System now uses only ClickHouse database data - no dummy/mock data is displayed. UI simplified to Dashboard and Anomalies tabs only.
+**Latest Update (2025-08-01)**: Port configuration changed from 5000 to 8090 due to conflicts. System now uses only ClickHouse database data - no dummy/mock data is displayed. UI simplified to Dashboard and Anomalies tabs only.
 
 ## User Preferences
 
