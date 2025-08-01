@@ -166,7 +166,7 @@ Start streaming your analysis now: [/INST]</s>"""
         try:
             # Command for streaming llama.cpp inference
             cmd = [
-                "llama-cli",  # Adjust path to your llama.cpp binary
+                "./llama-cli",  # Use local llama-cli binary
                 "--model", self.model_path,
                 "--prompt", prompt,
                 "--n-predict", "1500",
