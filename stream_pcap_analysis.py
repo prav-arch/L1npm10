@@ -160,7 +160,11 @@ DU-RU Communications: {len(analysis_data['du_ru_communications'])}
 eCPRI Flows: {len(analysis_data['ecpri_flows'])}
 Timing Violations: {len(analysis_data['timing_violations'])}
 
-CRITICAL DU→RU TIMING VIOLATIONS:
+COMMUNICATION FAILURE ANALYSIS:
+DU→RU Messages: {len([c for c in analysis_data['du_ru_communications'] if c.get('direction') == 'DU_TO_RU'])}
+Communication Failures: {len(analysis_data['du_to_ru_issues'])}
+
+CRITICAL DU→RU COMMUNICATION FAILURES:
 {json.dumps(serialize_for_json(analysis_data['du_to_ru_issues'][:10]), indent=2)}
 
 ALL TIMING VIOLATIONS (>100μs):
@@ -174,27 +178,36 @@ eCPRI TRAFFIC ANALYSIS:
 
 STREAM YOUR ANALYSIS focusing on:
 
-1. DU→RU SPECIFIC TIMING VIOLATIONS:
-   - Commands from DU (00:11:22:33:44:67) to RU (6c:ad:ad:00:03:2a)
-   - Any DU→RU latency > 100μs is CRITICAL for fronthaul control
-   - Control command delivery delays affecting RU response
-   - Configuration update timing issues
+1. ONE-WAY COMMUNICATION FAILURES:
+   - DU (00:11:22:33:44:67) sending messages but RU (6c:ad:ad:00:03:2a) NOT responding
+   - Missing RU acknowledgments after DU commands
+   - DU transmission patterns WITHOUT corresponding RU replies
+   - Orphaned DU messages with no RU response within expected timeframe
 
-2. DU-RU COMMUNICATION ISSUES:
-   - DU control command failures to reach RU
-   - Missing RU acknowledgments to DU commands
-   - DU→RU communication flow interruptions
-   - Protocol sequence violations in fronthaul control
+2. COMMUNICATION BREAKDOWN DETECTION:
+   - Identify DU command sequences where RU fails to acknowledge
+   - Detect missing response patterns from RU after DU transmissions
+   - Find unidirectional traffic flows (DU→RU only, no return traffic)
+   - Highlight communication dead zones where DU sends but RU is silent
 
-3. eCPRI PROTOCOL PROBLEMS:
-   - Header validation issues
-   - Message type anomalies
-   - IQ data transmission problems
+3. COMMUNICATION FAILURE ANALYSIS:
+   - Analyze sequences where DU sends but RU never responds
+   - Calculate response rates: How many DU messages get RU replies?
+   - Identify silent periods where RU stops responding to DU
+   - Detect communication blackouts and recovery patterns
 
-For each issue found, immediately output:
-🚨 FRONTHAUL ISSUE: [TYPE] - [SEVERITY]
-📊 DETAILS: [Specific measurements and affected components]
-🔧 ACTION: [Immediate remediation steps]
+4. ROOT CAUSE RECOMMENDATIONS:
+   - Explain why RU might not be receiving DU messages
+   - Suggest physical layer troubleshooting (cables, power, interference)
+   - Recommend protocol-level diagnostics
+   - Provide specific remediation steps for communication failures
+
+For each communication failure found, immediately output:
+🚨 DU→RU FAILURE: [TYPE] - [SEVERITY]
+📊 DETAILS: [DU sent X messages, RU responded to Y, Z% failure rate]
+🔧 ACTION: [Check physical connections, verify RU power, test signal strength]
+
+Focus on ONE-WAY communication failures where DU transmits but RU fails to receive or acknowledge.
 
 Start streaming your analysis now: [/INST]</s>"""
         
